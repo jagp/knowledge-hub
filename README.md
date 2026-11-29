@@ -11,7 +11,8 @@ a client engagement, or a research corpus.
 /plugin install knowledge-hub@interface-layer
 ```
 
-The repo is private, so installing needs git access to `jagp/knowledge-hub`.
+Contributing: run `git config core.hooksPath .githooks` after cloning. The hooks run a
+privacy scan on every commit and push (see `CLAUDE.md`, rule 7).
 
 ## Skills
 
