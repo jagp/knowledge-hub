@@ -1,0 +1,12 @@
+{
+  "name": "knowledge-hub",
+  "version": "0.1.0",
+  "description": "One set of skills for any knowledge hub (a frozen raw/ layer plus a Claude-maintained wiki/ or pages/ layer): setup, filing, weaving, querying, tending, scheduled sync, backfill, contact logs and recording transcripts. Each hub keeps its own paths and rules in .claude/knowledge-hub.md.",
+  "author": {
+    "name": "Jared Parmenter",
+    "email": "723946+jagp@users.noreply.github.com"
+  },
+  "repository": "https://github.com/jagp/knowledge-hub",
+  "keywords": ["knowledge-base", "wiki", "archive", "research", "notes", "sync"],
+  "license": "MIT"
+}
