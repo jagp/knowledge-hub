@@ -1,0 +1,21 @@
+name: tests
+# Runs the stdlib unittest suite on every push and pull request. The InterfaceLayer
+# release pipeline merges a release PR only after its checks pass, so this is the gate.
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unittest:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]   # hubs live on Windows; paths and CRLF matter
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests
+        run: python -I -W error::ResourceWarning -m unittest discover -s tests -v

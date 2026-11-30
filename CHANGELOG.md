@@ -23,6 +23,10 @@ into one plugin, made hub-agnostic through a per-hub profile (`.claude/knowledge
 - **Repo guard:** the repo is public, so `scripts/dev/privacy_scan.py` runs from the
   git hooks in `.githooks/` (every commit and push) and from CI, blocking personal and
   client data.
+- **Tests:** `tests/test_hub.py` (stdlib `unittest`) pins `hub.py`: profile parsing
+  (CRLF included), hub discovery, the raw manifest and verify (same-size edits,
+  removals, renames, `--allow-added`), and lint. CI runs it on Ubuntu and Windows.
+  `hub.py` now closes every file it reads.
 - **Skill descriptions:** seven descriptions now say only when to use the skill, not
   how it works, so an agent loads the body and doesn't act on a summary. No rule was
   lost; each dropped clause already lived in its skill's body:
