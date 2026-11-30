@@ -1,6 +1,6 @@
 ---
 name: sync-ecosystem-data
-description: Use when running a knowledge hub's scheduled (e.g. weekly) ecosystem sync, or when the owner asks to pull in what's new since the last sync from the hub's configured sources — Claude Code transcripts, email, browser bookmarks and history, GitHub stars, or any source the hub profile lists.
+description: Fire when user wants to pull recent updates from any data connections, or when running a knowledge hub's scheduled (e.g. weekly) sync.
 argument-hint: "[--hub <path>] [source ...]"
 ---
 
@@ -30,13 +30,16 @@ The state file is the profile's `state` key (default `.claude/state/sync-ecosyst
 with one entry per source:
 
 ```json
-{ "sources": {
+{
+  "sources": {
     "transcripts": {
       "highWater": "2026-08-18T00:59:43",
       "lastRun": "2026-08-20T09:00:00",
       "lastStatus": "ok",
       "backfill": { "complete": false, "cursor": null, "lowWater": null }
-    } } }
+    }
+  }
+}
 ```
 
 `highWater` is **the timestamp of the newest item actually ingested**, never the run
@@ -53,12 +56,12 @@ The plugin ships these read-only collectors in `scripts/`, next to this file. Ea
 prints JSON to stdout and never writes to raw/. The profile gives the arguments for
 each hub.
 
-| Collector | Command | Notes |
-|---|---|---|
-| Claude Code transcripts | `python -I "<this skill>/scripts/collect_transcripts.py" --since <mark>` | Skips sessions that haven't settled (48 h by default) and subagent dispatches. Each item has `opening` (the human's first words) and `title`. `--projects-dir` changes the transcript folder. |
-| Chromium-family browser | `python -I "<this skill>/scripts/collect_browser.py" --profile "<profile dir>" --since <mark> --mode bookmarks\|history` | Never reads the bookmark `trash` root. |
-| GitHub stars | `python -I "<this skill>/scripts/collect_stars.py" --since <mark>` | Uses the `gh` CLI. |
-| Mail, calendar, chat | the connector the profile names, in-session | Use the profile's query verbatim. |
+| Collector               | Command                                                                                                                  | Notes                                                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code transcripts | `python -I "<this skill>/scripts/collect_transcripts.py" --since <mark>`                                                 | Skips sessions that haven't settled (48 h by default) and subagent dispatches. Each item has `opening` (the human's first words) and `title`. `--projects-dir` changes the transcript folder. |
+| Chromium-family browser | `python -I "<this skill>/scripts/collect_browser.py" --profile "<profile dir>" --since <mark> --mode bookmarks\|history` | Never reads the bookmark `trash` root.                                                                                                                                                        |
+| GitHub stars            | `python -I "<this skill>/scripts/collect_stars.py" --since <mark>`                                                       | Uses the `gh` CLI.                                                                                                                                                                            |
+| Mail, calendar, chat    | the connector the profile names, in-session                                                                              | Use the profile's query verbatim.                                                                                                                                                             |
 
 `<this skill>` is this skill's base directory.
 
@@ -83,7 +86,7 @@ from syncing. Pass the bookmark mark to `--mode bookmarks` and the history mark 
 5. **Weave.** In an attended run, hand the filed paths to `weave-into-hub`. In an
    unattended (scheduled) run, nobody can answer questions, so do only the profile's
    "After filing" update. With no such update in the profile, update the index and add
-   an *(inference)*-labeled entry wherever a kept item strengthens or contradicts a
+   an _(inference)_-labeled entry wherever a kept item strengthens or contradicts a
    tracked thread. Then list the filed paths in the manifest as weave-owed.
 6. **Manifest.** Write `YYYY-MM-DD - run manifest.md` in the profile's
    `spine.manifests` folder (default `<layers.written>/sync-runs/`).

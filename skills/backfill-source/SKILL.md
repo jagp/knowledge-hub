@@ -1,6 +1,6 @@
 ---
 name: backfill-source
-description: Use when a knowledge hub's source needs its one-time historical ingest before scheduled syncing can take over — "backfill my bookmarks", "backfill email", "fill the history gap", or when a sync run reports that a source is owed backfill. Chunked and resumable.
+description: Use when a new content source is connected/authorized to the knowledge hub, or when bulk adding records from an old one.  "backfill my bookmarks", "backfill email", "fill the history gap". Chunked and resumable.
 argument-hint: "[--hub <path>] <source name> [notes, e.g. a specific profile copy or date gap]"
 ---
 
@@ -92,7 +92,7 @@ The profile's `## Backfill` lists the labels and paths.
   raw/.
 
 A bookmark folder taxonomy is evidence in its own right: years of interests, named by
-the owner. Write that reading into the written layer, labeled *(inference)*.
+the owner. Write that reading into the written layer, labeled _(inference)_.
 
 ### history (one month per chunk)
 

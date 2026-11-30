@@ -1,6 +1,6 @@
 ---
 name: query-the-hub
-description: Use when the owner asks a knowledge hub a question — "what do we know about X", "pull the thread on Y", "find where I talked about Z", "is there anything in the archive / raw on…", "what did we agree about…", or names a topic, person, era, value, client, or phrase to surface. Answers from the written layer and output first, researches raw/ when the hub hasn't covered it, and offers (never assumes) to keep the answer.
+description: Use when the owner wants a question answered by knowledge hub, ie. "what do we know about X", "what does the knowledge hub understand about z". Researches raw/ when the hub hasn't covered it, and offers to keep the answer.
 argument-hint: "[--hub <path>] <question>"
 ---
 
@@ -22,7 +22,7 @@ These are the weave's ground rules, restated for reading:
 - **Absence isn't evidence.** Never answer "it didn't happen". Say "not recorded", then
   ask.
 - **Quotes are verbatim,** typos included, each with its source path.
-- **Label inferences** *(inference)*. Say which claims the hub already states and which
+- **Label inferences** _(inference)_. Say which claims the hub already states and which
   you just read out of raw/.
 - **Sensitive and internal material stays at the level the profile allows.** If a query
   touches something the owner hasn't ruled on, give a one-line neutral summary and ask.
@@ -71,7 +71,7 @@ Answer in chat, findings first:
 1. **The answer:** a few dense lines.
 2. **What the hub already says:** a link to each page and section.
 3. **What raw/ adds:** new findings, each with its path and quote, labeled
-   *(inference)* where it is one.
+   _(inference)_ where it is one.
 4. **Open questions** only the owner can answer.
 
 If step 3 found something durable, meaning a coherent subject, an echo across eras, or a

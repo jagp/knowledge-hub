@@ -1,6 +1,6 @@
 ---
 name: add-new-resource
-description: Use when the owner shares a new source file for a knowledge hub (transcript, chat export, meeting recording, notes from memory, contract, invoice, proposal, image, email or text export, portal capture, web snapshot, or their own writing), or asks to file something into raw/. Files it unaltered, indexes it, logs it, then hands off to weave-into-hub.
+description: Fire when user wants to file a new resource of any kind into raw/. Files it unaltered, indexes it, logs it, then hands off to weave-into-hub. "Add a new {document type} to the knowledge hub"
 argument-hint: "[--hub <path>] <file or files to file>"
 ---
 
@@ -26,7 +26,7 @@ check needs it.
    - **Not raw:** anything derived or meant to be edited, such as extracts with
      Claude's summaries, build inputs or scripts. Those go to the hub's tools or output
      layer. The test is whether anyone will ever edit the file, not who made it. A
-     verbatim extraction, such as a text-message export or a page snapshot, *is* raw.
+     verbatim extraction, such as a text-message export or a page snapshot, _is_ raw.
 2. **Name it before it lands:** `YYYY-MM-DD - short descriptive title.ext`.
    - Take the date from the content or from the owner. Use `undated - …` when it is
      unknown.
