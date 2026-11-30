@@ -18,6 +18,12 @@ WRITTEN_CANDIDATES = ("wiki", "pages")
 OUTPUT_CANDIDATES = ("output",)
 
 
+def read_text(path, **kwargs):
+    """Read a whole text file and close it at once (an open handle can lock the file on Windows)."""
+    with open(path, encoding=kwargs.pop("encoding", "utf-8"), **kwargs) as fh:
+        return fh.read()
+
+
 # ---------- profile ----------
 
 def parse_frontmatter(text):
@@ -86,7 +92,7 @@ def resolve(root):
     prof_path = os.path.join(root, PROFILE)
     fm, body = {}, ""
     if os.path.isfile(prof_path):
-        fm, body = parse_frontmatter(open(prof_path, encoding="utf-8-sig").read())
+        fm, body = parse_frontmatter(read_text(prof_path, encoding="utf-8-sig"))  # -sig: tolerate a BOM
     layers = dict(fm.get("layers") or {})
     layers.setdefault("raw", "raw")
     layers.setdefault("written", first_existing(root, WRITTEN_CANDIDATES) or "wiki")
@@ -162,7 +168,7 @@ def lint(root):
     for p in pages:
         if p == changelog:
             continue  # history, not navigation: its old links are records
-        text = open(p, encoding="utf-8", errors="replace").read()
+        text = read_text(p, errors="replace")
         for angle, plain in LINK.findall(text):
             target = (angle or plain).strip()
             if re.match(r"^[a-z]+:", target) or target.startswith("#"):
@@ -174,7 +180,7 @@ def lint(root):
                 dead.append({"page": os.path.relpath(p, root).replace("\\", "/"), "link": target})
             elif dest in inbound and dest != p:
                 inbound[dest].add(p)
-    index_text = open(index, encoding="utf-8", errors="replace").read() if os.path.isfile(index) else ""
+    index_text = read_text(index, errors="replace") if os.path.isfile(index) else ""
     spine = {os.path.normpath(os.path.join(root, v)) for v in info["spine"].values() if str(v).endswith(".md")}
     # Run manifests are records, like the changelog: not topic pages.
     mdir = os.path.normpath(os.path.join(root, info["spine"].get("manifests") or info["layers"]["written"] + "/sync-runs"))
@@ -234,7 +240,7 @@ def main():
             json.dump(m, fh, indent=0, ensure_ascii=False)
         print(json.dumps({"files": len(m), "out": a.out}))
     elif a.cmd == "verify":
-        old = json.load(open(a.manifest, encoding="utf-8"))
+        old = json.loads(read_text(a.manifest))
         new = raw_manifest(root)
         changed = [k for k in old if k in new and old[k] != new[k]]
         removed = [k for k in old if k not in new]
