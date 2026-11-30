@@ -11,7 +11,8 @@ a client engagement, or a research corpus.
 /plugin install knowledge-hub@interface-layer
 ```
 
-The repo is private, so installing needs git access to `jagp/knowledge-hub`.
+Contributing: run `git config core.hooksPath .githooks` after cloning. The hooks run a
+privacy scan on every commit and push (see `CLAUDE.md`, rule 7).
 
 ## Skills
 
@@ -58,3 +59,6 @@ reads first: resolution order, the profile format, and the rules that hold in ev
 Gitflow: `develop` is the working branch, releases go through `release/X.Y.Z` into
 `main`, and `vX.Y.Z` tags are what InterfaceLayer pins. Keep hub- and client-specific
 content out of this repo: it belongs in each hub's profile.
+
+Tests: `python -I -m unittest discover -s tests`. CI runs them on every push and pull
+request.

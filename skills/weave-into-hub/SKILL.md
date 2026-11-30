@@ -1,6 +1,6 @@
 ---
 name: weave-into-hub
-description: Use after new material lands in a knowledge hub's raw/ (add-new-resource hands off here), or when the owner asks to "weave", "process", "integrate", "synthesize", "connect", or "flesh out" the hub, wiki, or pages. Takes one raw/ path, several paths, a folder, "since <date>", or no argument (a general re-read). Reads for meaning and writes new findings, connections, and revised assumptions into the written layer. It does not re-verify or rewrite existing pages.
+description: Use after new material lands in a knowledge hub's raw/ (add-new-resource hands off here), or when the owner asks to "weave", "process", "integrate", "synthesize", "connect", or "flesh out" the hub, wiki, or pages — for specific raw/ files, a folder, everything since a date, or a general re-read.
 argument-hint: "[--hub <path>] [raw path(s) | raw folder | since YYYY-MM-DD]"
 ---
 

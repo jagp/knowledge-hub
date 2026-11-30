@@ -1,6 +1,6 @@
 ---
 name: setup-hub
-description: Use when a folder of accumulated files should become a knowledge hub, when an existing hub has no `.claude/knowledge-hub.md` profile yet, or when asked to "set up a knowledge base / hub here", "organize this source material", or "write the hub profile".
+description: Use when a folder of accumulated files (transcripts, chat exports, notes, images, client documents) should become a knowledge hub — a frozen raw/ layer of originals plus a Claude-maintained wiki/ or pages/ layer — when an existing hub has no `.claude/knowledge-hub.md` profile yet, or when asked to "set up a knowledge base / hub here", "organize this source material", or "write the hub profile".
 argument-hint: "[path to the folder] [--profile-only]"
 ---
 

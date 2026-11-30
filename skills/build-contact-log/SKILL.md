@@ -1,6 +1,6 @@
 ---
 name: build-contact-log
-description: Fire when user asks for a breakdown of every recorded contact with a person, client, or group — "build a communication log", "who said what when", "log every email, text, call and meeting with X", "update the contact log" — merged from several channels (mail, calendar, chat, texts, recordings, notes from memory).
+description: Use when a knowledge hub needs one timeline of every recorded contact with a person, client, or group — "build a communication log", "who said what when", "log every email, text, call and meeting with X", "update the contact log" — merged from several channels (mail, calendar, chat, texts, recordings, notes from memory). Also run after a weave adds new contacts.
 argument-hint: "[--hub <path>] [channel ...]"
 ---
 

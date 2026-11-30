@@ -1,6 +1,6 @@
 ---
 name: tend-the-hub
-description: Use when the owner asks to tidy, lint, clean up, or "tend" a knowledge hub's wiki or pages — dead links, orphan pages, index drift, redundant or misnamed topics, sprawling pages, vestigial hedges — or after several weaves have piled up. Reports first; fixes only mechanical link and index breaks on its own; every merge, deletion, rename, or split goes to the owner as its own question before anything changes.
+description: Use when the owner asks to tidy, lint, clean up, or "tend" a knowledge hub's wiki or pages — dead links, orphan pages, index drift, redundant or misnamed topics, sprawling pages, vestigial hedges — or after several weaves have piled up.
 argument-hint: "[--hub <path>] [--report-only]"
 ---
 

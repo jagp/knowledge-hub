@@ -1,6 +1,6 @@
 ---
 name: sync-ecosystem-data
-description: Fire when user wants to pull recent updates from any data connections, or when running a knowledge hub's scheduled (e.g. weekly) sync.
+description: Use when running a knowledge hub's scheduled (e.g. weekly) ecosystem sync, or when the owner asks to pull in what's new since the last sync from the hub's configured sources — Claude Code transcripts, email, browser bookmarks and history, GitHub stars, or any source the hub profile lists.
 argument-hint: "[--hub <path>] [source ...]"
 ---
 
