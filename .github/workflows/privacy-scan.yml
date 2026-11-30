@@ -1,0 +1,23 @@
+name: privacy-scan
+# Server-side backstop for the local hooks: generic personal-data patterns only
+# (private terms live outside the repo, on the maintainer's machine).
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan tracked files
+        run: python -I scripts/dev/privacy_scan.py --all
+      - name: Scan commit emails
+        if: github.event_name == 'push'
+        run: python -I scripts/dev/privacy_scan.py --authors HEAD
