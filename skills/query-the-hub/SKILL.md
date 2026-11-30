@@ -1,6 +1,6 @@
 ---
 name: query-the-hub
-description: Use when the owner asks a knowledge hub a question — "what do we know about X", "pull the thread on Y", "find where I talked about Z", "is there anything in the archive / raw on…", "what did we agree about…", or names a topic, person, era, value, client, or phrase to surface. Answers from the written layer and output first, researches raw/ when the hub hasn't covered it, and offers (never assumes) to keep the answer.
+description: Use when the owner asks a knowledge hub a question — "what do we know about X", "pull the thread on Y", "find where I talked about Z", "is there anything in the archive / raw on…", "what did we agree about…" — or names a topic, person, era, value, client, or phrase to surface from the hub's wiki, pages, or raw/ layer.
 argument-hint: "[--hub <path>] <question>"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: transcribe-recording
-description: Use when a knowledge hub has an audio or video recording (meeting, call, voice memo) that needs a text transcript or speaker labels — "transcribe this recording", "who said what in this call", "label the speakers", "the transcript has no speaker labels". Produces a derived, speaker-labelled transcript beside the hub's extractions; the recording itself stays untouched in raw/.
+description: Use when a knowledge hub holds an audio or video recording (meeting, call, voice memo) that needs a text transcript or speaker labels — "transcribe this recording", "who said what in this call", "label the speakers", "the transcript has no speaker labels".
 argument-hint: "[--hub <path>] <raw/… recording> [--speakers \"Near Name\" \"Far Name\"]  (maps to diarize --near / --far)"
 ---
 

@@ -23,3 +23,21 @@ into one plugin, made hub-agnostic through a per-hub profile (`.claude/knowledge
 - **Repo guard:** the repo is public, so `scripts/dev/privacy_scan.py` runs from the
   git hooks in `.githooks/` (every commit and push) and from CI, blocking personal and
   client data.
+- **Skill descriptions:** seven descriptions now say only when to use the skill, not
+  how it works, so an agent loads the body and doesn't act on a summary. No rule was
+  lost; each dropped clause already lived in its skill's body:
+  - `add-new-resource`: "files it unaltered … hands off to weave-into-hub" → steps 3
+    and 7.
+  - `backfill-source`: "chunked and resumable" → the **Chunked and resumable** rule;
+    the description now triggers on resuming a stopped backfill.
+  - `query-the-hub`: "written layer first, then raw/; offers (never assumes) to keep the
+    answer" → steps 2–4 and the ground rules.
+  - `setup-hub`: "proposes first; nothing moves without sign-off" → step 1. The
+    description now names the raw/ + wiki/ shape, to tell it apart from generic
+    knowledge-base skills.
+  - `tend-the-hub`: "reports first; mechanical fixes only; each merge, deletion, rename
+    or split asked as its own question" → the opening rules and Pass 1.
+  - `transcribe-recording`: "derived transcript beside the extractions; the recording
+    stays in raw/" → the opening paragraph.
+  - `weave-into-hub`: "reads for meaning … does not re-verify or rewrite existing
+    pages" → rule 5, **Weave, don't audit**.

@@ -1,6 +1,6 @@
 ---
 name: add-new-resource
-description: Use when the owner shares a new source file for a knowledge hub (transcript, chat export, meeting recording, notes from memory, contract, invoice, proposal, image, email or text export, portal capture, web snapshot, or their own writing), or asks to file something into raw/. Files it unaltered, indexes it, logs it, then hands off to weave-into-hub.
+description: Use when the owner shares a new source file for a knowledge hub (transcript, chat export, meeting recording, notes from memory, contract, invoice, proposal, image, email or text export, portal capture, web snapshot, or their own writing), or asks to "file", "add" or "archive" something into the hub's raw/ layer.
 argument-hint: "[--hub <path>] <file or files to file>"
 ---
 
