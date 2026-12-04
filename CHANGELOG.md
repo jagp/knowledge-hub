@@ -12,6 +12,9 @@ Housekeeping only; no skill behavior changed.
   call, 2026-11-30: a public commit email is fine, and GitHub's own merge commits failed
   it). The whole-tree and staged-line scans still run. The repo rule "Commits use the
   GitHub noreply address" was dropped from `CLAUDE.md` with it.
+- **Tests:** `tests/test_privacy_scan.py` pins the scan's line check: each generic
+  pattern, the noreply allow-list (anchored, so a look-alike domain is still caught),
+  private terms, and the `privacy-scan: allow` marker. The suite is now 32 tests.
 
 ## 0.1.0 — 2026-11-28
 
