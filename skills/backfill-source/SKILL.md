@@ -92,7 +92,7 @@ The profile's `## Backfill` lists the labels and paths.
   raw/.
 
 A bookmark folder taxonomy is evidence in its own right: years of interests, named by
-the owner. Write that reading into the written layer, labeled *(inference)*.
+the owner. Write that reading into the written layer, labeled _(inference)_.
 
 ### history (one month per chunk)
 

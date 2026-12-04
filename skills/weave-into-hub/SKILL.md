@@ -17,13 +17,13 @@ they mean for that purpose, has not done the job.**
 
 ## Arguments
 
-| Form | Scope |
-|---|---|
-| `raw/…/file.ext` | Weave that one source. |
-| several paths, separated by spaces or newlines | A batch. Read every item, then synthesize **across** them, because the batch is often the insight. |
-| a raw/ folder | Every file in it that the index lists but no page cites. |
-| `since YYYY-MM-DD` | Every raw/ file whose changelog filing entry is dated on or after that day. |
-| *(none)* | A general re-read: the 2–4 raw/ sources the written layer cites least (grep it for each path; fewest hits wins), plus anything filed since the last weave entry in the changelog. |
+| Form                                           | Scope                                                                                                                                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `raw/…/file.ext`                               | Weave that one source.                                                                                                                                                            |
+| several paths, separated by spaces or newlines | A batch. Read every item, then synthesize **across** them, because the batch is often the insight.                                                                                |
+| a raw/ folder                                  | Every file in it that the index lists but no page cites.                                                                                                                          |
+| `since YYYY-MM-DD`                             | Every raw/ file whose changelog filing entry is dated on or after that day.                                                                                                       |
+| _(none)_                                       | A general re-read: the 2–4 raw/ sources the written layer cites least (grep it for each path; fewest hits wins), plus anything filed since the last weave entry in the changelog. |
 
 `add-new-resource` always passes the full list of what it filed in that run.
 
@@ -53,7 +53,7 @@ a source or an older page says. These hold everywhere:
    the level the profile allows. If a new source raises sensitive material the owner
    hasn't ruled on, summarize it in one neutral line and ask.
 8. **The raw layer is read-only.**
-9. **No flattery.** Mark inferences *(inference)*. Include unflattering and ambiguous
+9. **No flattery.** Mark inferences _(inference)_. Include unflattering and ambiguous
    evidence.
 
 ## The pass

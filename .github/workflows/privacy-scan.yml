@@ -18,6 +18,9 @@ jobs:
           python-version: "3.12"
       - name: Scan tracked files
         run: python -I scripts/dev/privacy_scan.py --all
-      - name: Scan commit emails
-        if: github.event_name == 'push'
-        run: python -I scripts/dev/privacy_scan.py --authors HEAD
+      # Commit-email check disabled 2026-11-30: the owner doesn't mind the commit email
+      # being public, and GitHub's own merge commits (committed as GitHub's generic
+      # noreply address) failed it. Re-enable by uncommenting.
+      # - name: Scan commit emails
+      #   if: github.event_name == 'push'
+      #   run: python -I scripts/dev/privacy_scan.py --authors HEAD

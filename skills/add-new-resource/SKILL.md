@@ -26,7 +26,7 @@ check needs it.
    - **Not raw:** anything derived or meant to be edited, such as extracts with
      Claude's summaries, build inputs or scripts. Those go to the hub's tools or output
      layer. The test is whether anyone will ever edit the file, not who made it. A
-     verbatim extraction, such as a text-message export or a page snapshot, *is* raw.
+     verbatim extraction, such as a text-message export or a page snapshot, _is_ raw.
 2. **Name it before it lands:** `YYYY-MM-DD - short descriptive title.ext`.
    - Take the date from the content or from the owner. Use `undated - …` when it is
      unknown.

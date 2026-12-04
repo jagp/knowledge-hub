@@ -22,7 +22,7 @@ These are the weave's ground rules, restated for reading:
 - **Absence isn't evidence.** Never answer "it didn't happen". Say "not recorded", then
   ask.
 - **Quotes are verbatim,** typos included, each with its source path.
-- **Label inferences** *(inference)*. Say which claims the hub already states and which
+- **Label inferences** _(inference)_. Say which claims the hub already states and which
   you just read out of raw/.
 - **Sensitive and internal material stays at the level the profile allows.** If a query
   touches something the owner hasn't ruled on, give a one-line neutral summary and ask.
@@ -71,7 +71,7 @@ Answer in chat, findings first:
 1. **The answer:** a few dense lines.
 2. **What the hub already says:** a link to each page and section.
 3. **What raw/ adds:** new findings, each with its path and quote, labeled
-   *(inference)* where it is one.
+   _(inference)_ where it is one.
 4. **Open questions** only the owner can answer.
 
 If step 3 found something durable, meaning a coherent subject, an echo across eras, or a

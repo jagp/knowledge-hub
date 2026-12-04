@@ -20,7 +20,8 @@ A Claude Code plugin: shared skills for any knowledge hub. **This repo is public
    `hub.py locate` and `hub.py lint` run against every live hub.
 7. **Public repo: no personal or client data, ever.** Hooks in `.githooks/` run
    `scripts/dev/privacy_scan.py` on every commit (staged lines) and every push (whole
-   tree plus commit emails). In a new clone, run `git config core.hooksPath .githooks`
+   tree; the commit-email check is disabled, since a public commit email is fine).
+   In a new clone, run `git config core.hooksPath .githooks`
    first. Never bypass them with `--no-verify`. Client and private project names go in
    `.git/info/private-terms` or `~/.config/privacy-scan/terms.txt`, never in a tracked
-   file. Commits use the GitHub noreply address. CI repeats the generic scan.
+   file. CI repeats the generic scan.
