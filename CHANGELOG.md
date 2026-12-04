@@ -1,10 +1,17 @@
 # Changelog
 
-## 0.1.1 — unreleased
+## 0.1.1 — 2026-12-04
 
-### Fixed
+Housekeeping only; no skill behavior changed.
 
-- close files after reading them
+- **Skill formatting:** six skills (`add-new-resource`, `backfill-source`,
+  `build-contact-log`, `query-the-hub`, `sync-ecosystem-data`, `weave-into-hub`) were
+  run through a Markdown formatter: `*emphasis*` became `_emphasis_`, tables are
+  column-aligned, and the JSON examples are pretty-printed. No rule sentence changed.
+- **Privacy scan:** the commit-email check is off in the pre-push hook and in CI (owner's
+  call, 2026-11-30: a public commit email is fine, and GitHub's own merge commits failed
+  it). The whole-tree and staged-line scans still run. The repo rule "Commits use the
+  GitHub noreply address" was dropped from `CLAUDE.md` with it.
 
 ## 0.1.0 — 2026-11-28
 
