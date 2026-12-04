@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — unreleased
+
+### Fixed
+
+- close files after reading them
+
 ## 0.1.0 — 2026-11-28
 
 First release. Brings the knowledge-hub skills that had lived in two hubs' project scope
