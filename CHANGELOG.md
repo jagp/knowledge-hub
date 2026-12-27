@@ -4,7 +4,9 @@
 
 - **New:** `scripts/quotes.py` checks every quote in the written layer against its
   original: altered words, wrong speaker, wrong file, wrong date. It is read-only and
-  prints JSON.
+  prints JSON. Sealed test on unfamiliar sources: 69% of altered quotes caught (words 94%,
+  files 74%, dates 70%, speakers 38%) and 23.5% of true quotes wrongly flagged, so the
+  skills treat its findings as leads to check, not corrections to apply.
 - **New:** `scripts/search.py`, a ranked search over the originals. No skill uses it yet:
   the benchmark decides whether it earns a place.
 - **New:** `bench/lme.py` measures the hub on LongMemEval-V2 against plain Claude, with a

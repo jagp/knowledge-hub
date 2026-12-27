@@ -135,7 +135,9 @@ These hold in every hub. A profile can add to them, and can relax one only where
 - `python -I "<plugin>/scripts/quotes.py" <root> [--page <path>]` checks every quote in the
   written layer against its original. It names altered words and wrong speakers, files
   and dates, each with what the original says, and lists as unverified what it can't
-  settle. It misses some, so a passed quote is not proof of its speaker or date.
+  settle. Treat both lists as leads to check in the original:
+  it is reliable on changed words, much less so on speakers and dates, and it flags some
+  true quotes.
 - `python -I "<plugin>/scripts/hub.py" count <root>` gives per-layer file counts for
   reconciliation.
 
