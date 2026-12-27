@@ -58,6 +58,9 @@ reads first: resolution order, the profile format, and the rules that hold in ev
 layer against its original and names each altered word and each wrong speaker, file or
 date. What it can't settle is listed as unverified.
 
+`scripts/search.py ROOT "QUERY"` is a ranked search over the originals, for trying out. No
+skill uses it yet.
+
 ## Development
 
 Gitflow: `develop` is the working branch, releases go through `release/X.Y.Z` into

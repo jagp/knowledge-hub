@@ -5,6 +5,10 @@
 - **New:** `scripts/quotes.py` checks every quote in the written layer against its
   original: altered words, wrong speaker, wrong file, wrong date. It is read-only and
   prints JSON.
+- **New:** `scripts/search.py`, a ranked search over the originals. No skill uses it yet:
+  the benchmark decides whether it earns a place.
+- **New:** `bench/lme.py` measures the hub on LongMemEval-V2 against plain Claude, with a
+  hard spending limit. No result yet.
 - **Rule mapping:** the weave's close-out rule "a sample of quotes (at least 10, or all of
   them if fewer) is found verbatim, ignoring whitespace differences, in raw/ or its
   extraction" is kept in `weave-into-hub`. `quotes.py` now checks every quote first, and the
