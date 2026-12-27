@@ -54,6 +54,10 @@ reads first: resolution order, the profile format, and the rules that hold in ev
   run manifests are exempt.
 - `count ROOT`: file counts for each layer.
 
+`scripts/quotes.py ROOT [--page PATH]` is read-only. It checks every quote in the written
+layer against its original and names each altered word and each wrong speaker, file or
+date. What it can't settle is listed as unverified.
+
 ## Development
 
 Gitflow: `develop` is the working branch, releases go through `release/X.Y.Z` into

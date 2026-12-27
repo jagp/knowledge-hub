@@ -91,7 +91,7 @@ There is no default. If the owner doesn't answer, nothing is written.
 - **Page or section:** write it in the weave's house format and run the weave's
   close-out. That means updating the hub pages where the finding belongs, adding
   reciprocal See-also links, updating the index, appending to the changelog, and
-  running the checks: links resolve, sampled quotes are verbatim, raw/ is unchanged. A
+  running the checks: links resolve, quotes are verbatim (`quotes.py --page <page>`), raw/ is unchanged. A
   new page also gets the links that keep it from becoming an orphan.
 - **Output resource:** save it where the profile's `## Query` section says. The default
   is `<layers.output>/YYYY-MM-DD - <topic> - query (claude).md`. Add one line to the

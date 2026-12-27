@@ -84,7 +84,8 @@ LABEL = re.compile(r"^\s*(?:[-*]\s+)?" + STAMP +
                    r"(?:\*\*|__)?([^\W\d_][\w.'&-]*(?: [\w.'&()-]+){0,3})(?:\*\*|__)?"
                    r"\s*(?:[\[(][^\])]{0,30}[\])])?:(?:\*\*|__)?(?=\s|$)")
 CUE = re.compile(r"^\s*(?:\*\*|__|_)?([A-Z][\w.' -]{1,30}?)[.:]?(?:\*\*|__|_)?[.:]?\s*$")  # a name alone on its line
-SCRIPT = re.compile(r"^\s*_?([A-Z][\w']+(?: [A-Z][\w']+)?)_?(?:\s*[\[(][^\])]*[\])]?)?\.(?:_)?(?=\s|--|$)")  # Nora (rising). ...
+SCRIPT = re.compile(r"^\s*_?((?:(?:Mrs?|Dr|Miss|Sir|Lady|Lord)\.? )?[A-Z][\w']+(?: [A-Z][\w']+)?)_?(?:\s*[\[(][^\])]*[\])]?)?\.(?:_)?(?=\s|--|$)")  # Nora (rising). ...
+CAPS = re.compile(r"^\s*((?:(?:Mr|Mrs|Dr|Miss|Sir|MR|MRS|DR)\.? )?[A-Z][A-Z'-]+(?: [A-Z][A-Z'-]+){0,3})\s*(?=[\[(.,:]|--)")  # HOLT [rising] ...
 NICK = re.compile(r"^\s*" + STAMP + r"<(?:v )?[@+]?([^>\s][^>]{0,40})>")
 HEADER = {"date", "sent", "subject", "to", "cc", "bcc", "from", "note", "notes", "source", "title", "http", "https",
           "time", "location", "re", "ps", "version", "released", "chapter", "act", "scene", "enter", "exit", "exeunt", "part", "summary", "agenda", "todo", "action", "actions", "url", "file", "author"}
@@ -136,13 +137,19 @@ SHORT = 8  # a dated line with at most this many other words is a heading or let
 PAIR = re.compile(r"(?=\b([^\W\d_][\w.'-]+(?: [\w.'-]+){1,3}?)\s*(?:\(|\|\s*)([A-Z]{2,4})\s*[)|])")  # Rob Park (RPK)
 
 
+def in_title(name, title):
+    """Is one of the person's names in a file name, whole or as the end of a run-together word (GWBush)?"""
+    return any(w == t or (len(w) > 3 and t.endswith(w)) for w in person(name) - TITLES for t in person(title))
+
+
 class Source:
     """One raw file as a word list, with the line, labelled speaker and date of each word."""
 
     def __init__(self, rel, path):
         self.rel, self.words, self.meta, self.speakers = rel, [], [], set()
+        self.author, self.head = None, ""
         self.dated = []  # (word position, date) of each date line, in order
-        text = hub.read_text(path, encoding="utf-8-sig", errors="replace").replace("\r\n", "\n")
+        text = hub.read_text(path, encoding="utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\u00a0", " ")
         ext = os.path.splitext(path)[1].lower()
         self.aliases = set(PAIR.findall(text)) if ext not in (".json", ".jsonl", ".ndjson") else set()
         if not (ext in (".json", ".jsonl", ".ndjson") and self._json(text, ext)):
@@ -174,25 +181,27 @@ class Source:
         for line, value in rows:
             for s, who, when in json_segments(value):
                 self._add(s, line, who, when)
-        self.head = ""
         return True
 
     @staticmethod
     def _labels(lines):
         """The speaker label on each line, or None. A label style counts only if the file uses it throughout."""
         styles = {"nick": [None] * len(lines), "label": [None] * len(lines), "cue": [None] * len(lines),
-                  "script": [None] * len(lines)}
+                  "caps": [None] * len(lines), "script": [None] * len(lines)}
         filled = max(1, sum(bool(s.strip()) for _, s in lines))
         for i, (_, s) in enumerate(lines):
             if not s.strip() or re.match(r"\s*#", s):
                 continue
             after_gap = i == 0 or not lines[i - 1][1].strip()
             for style, m in (("nick", NICK.match(s)), ("label", LABEL.match(s)), ("cue", CUE.match(s)),
+                             ("caps", CAPS.match(s) if after_gap else None),
                              ("script", SCRIPT.match(s) if after_gap else None)):
                 if m and m[1].lower().split()[0].strip(".") not in HEADER and not re.search(r"-type$|-id$", m[1].lower()):
                     if style == "label" and not s[m.end():].strip():
                         style = "cue"  # a name and colon with nothing after it
                     name = m[1].strip(" .:_*")
+                    if not person(name) - TITLES and style in ("caps", "script"):
+                        continue
                     if style != "nick" and not all(w[0].isupper() or w in ("of", "the", "van", "von", "de", "and")
                                                    for w in re.findall(r"[^\W\d_][\w'-]*", name)):
                         continue  # prose that happens to hold a colon
@@ -201,7 +210,7 @@ class Source:
         for style, found in styles.items():
             tally = collections.Counter(x for x in found if x)
             total = sum(tally.values())
-            if style in ("cue", "script"):  # these look like prose, so ask for names that recur, often
+            if style in ("cue", "caps", "script"):  # these look like prose, so ask for names that recur, often
                 found[:] = [x if x and tally[x] > 1 else None for x in found]
                 total = sum(x is not None for x in found)
                 if total < 4 or total < 0.04 * filled:
@@ -214,6 +223,8 @@ class Source:
         labels = self._labels(lines)
         full = [s.strip() for _, s in lines if s.strip()]
         self.head = " ".join([s[:200] for s in full[:3]] + [s[:200] for s in full[3:30] if re.match(r"(?i)(by|from|author|title)\b", s)])
+        stated = next((m for s in full[:60] for m in [re.match(r"(?i)author:\s*(\S.{1,60})$", s)] if m), None)
+        self.author = stated[1].strip() if stated else None
         who = when = None
         seen, prev = 0, ""
         for (n, s), label in zip(lines, labels):
@@ -245,7 +256,7 @@ class Source:
     def names_itself(self, name):
         """Does the file's name or title carry this person's name? Letters and speeches often label nobody else."""
         title = re.sub(r"[^\W\d_]*\d[\w]*", " ", os.path.splitext(os.path.basename(self.rel))[0].replace("_", " ").replace("-", " "))
-        return bool((person(name) - TITLES) & person(title)) or same_person(name, title) or \
+        return in_title(name, title) or same_person(name, title) or \
             any(same_person(name, m) for m in re.findall(r"[A-Z][\w']+(?: [A-Z][\w']+)+", self.head)) or \
             any(w.capitalize() in re.findall(r"[^\W\d_]+", self.head) for w in person(name) - TITLES)
 
@@ -316,9 +327,14 @@ class Library:
         self.known.update({p.lower(): p for ps in self.extracted.values() for p in ps})
         bases = collections.Counter(os.path.basename(p).lower() for p in self.raw)
         self.by_name = {os.path.basename(p).lower(): p for p in self.raw if bases[os.path.basename(p).lower()] == 1}
-        self._cast = None
+        self._cast, self._known = None, {}
 
     def cast(self, name):
+        if name not in self._known:
+            self._known[name] = self._in_cast(name)
+        return self._known[name]
+
+    def _in_cast(self, name):
         """Is this somebody the originals label as a speaker, or name a file after?"""
         if self._cast is None:
             readable = [s for r in self.raw for s in self.sources(r)]
@@ -326,8 +342,8 @@ class Library:
         speakers, aliases, readable = self._cast
         return (any(same_person(name, x) for x in speakers) or
                 any(same_person(name, n) or i.lower() == name.lower() for n, i in aliases) or
-                any((person(name) - TITLES) & person(os.path.splitext(os.path.basename(s.rel))[0].replace("_", " "))
-                    for s in readable))
+                any(in_title(name, os.path.splitext(os.path.basename(s.rel))[0].replace("_", " ")) for s in readable) or
+                any(s.author and same_person(name, s.author) for s in readable))
 
     def readable(self, rel):
         if os.path.splitext(rel)[1].lower() in BINARY_EXT:
@@ -376,7 +392,8 @@ class Library:
 
 INLINE = re.compile(r'(?<![\w"])"(?=\S)([^"]*(?:(?<=\w)"(?=\w)[^"]*)*)"(?!\w)')
 CREDIT = re.compile(r"^\s*(?:-{1,2}|\u2014|\u2013)\s*(?=\S)")
-STOP = re.compile(r"(?<=[.!?])[\")*_]*\s+(?=[\"(*_\[]*[A-Z])")
+STOP = re.compile(r"(?<![\s.(\"][A-Z]\.)(?<!^[A-Z]\.)(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\bSen\.)"
+                  r"(?<=[.!?])[\")*_]*\s+(?=[\"(*_\[]*[A-Z])")
 
 
 def blocks(text):
@@ -402,7 +419,7 @@ def blocks(text):
             cur.append(s)
 
 
-LINKS = r"\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|`[^`]*`|(?<![\w/])\w+/[^\s,;)]+"
+LINKS = r"\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|`[^`]*[/.][^`]*`|(?<![\w/])\w+/[^\s,;)]+"
 CITES = re.compile(LINKS + r"|\[\^[^\]]+\]")
 QUOTE_COLUMNS = {"quote", "quotes", "quotation", "line", "passage", "wording", "words", "text", "what it says", "what was said",
                  "in their words"}  # their cells need no marks
@@ -416,12 +433,49 @@ def quotes_on(text):
     for _, lines in paras:
         for m in re.finditer(r"(?m)^\s*\[\^([^\]]+)\]:\s*(.+(?:\n(?!\s*\[\^).+)*)", "\n".join(lines)):
             notes[m[1]] = m[2]
+    indent = lambda s: len(s) - len(s.lstrip())
+    bullet = lambda s: re.match(r"^\s*(?:[-*+]|\d+[.)])\s+", s)
+
+    def heading(n):
+        """What stands over paragraph n: a parent bullet, a line ending in a colon, or a short bold or bare credit."""
+        lines = paras[n][1]
+        if bullet(lines[0]) and indent(lines[0]):
+            for _, above in reversed(paras[:n]):
+                if not bullet(above[0]):
+                    return ""
+                if indent(above[0]) < indent(lines[0]):
+                    text = " ".join(above)
+                    return "" if '"' in plain(text) else text[bullet(text).end():]
+        if not n or bullet(lines[0]) or lines[0].lstrip().startswith("|"):
+            return ""
+        above = " ".join(paras[n - 1][1]).strip()
+        if above.startswith((">", "#", "|")) or bullet(above) or '"' in plain(above):
+            return ""
+        if above.endswith(":"):
+            return STOP.split(above)[-1]
+        bold = re.fullmatch(r"(\*\*|__).+\1", above)
+        return above if bold and len(above.split()) <= 12 else ""
+
+    def under(n):
+        """Sibling bullets below paragraph n that only cite a source."""
+        out = []
+        for _, below in paras[n + 1:n + 3]:
+            text = " ".join(below)
+            if not (bullet(paras[n][1][0]) and bullet(text)) or indent(text) < indent(paras[n][1][0]) or '"' in plain(text) \
+                    or not CITES.search(text):
+                break
+            out.append(text[bullet(text).end():])
+        return " ".join(out)
+
     with_notes = lambda s: s + "".join(" ; " + notes[k] for k in NOTE.findall(s) if k in notes)
     for n, (start, lines) in enumerate(paras):
         if lines[0].lstrip().startswith(">"):
             body = [re.sub(r"^\s*(?:>\s?)+", "", s) for s in lines]
-            if re.match(r"\s*\[!\w+\]", body[0]):
-                continue
+            callout = re.match(r"\s*\[!(\w+)\][-+]?\s*(.*)", body[0])
+            if callout:
+                if callout[1].lower() not in ("quote", "cite") or len(body) < 2:
+                    continue
+                body = body[1:]
             is_credit = lambda s: CREDIT.match(s) or (CITES.search(s) and len(words(CITES.sub(" ", s))) <= 10)
             cut = next((i for i, s in enumerate(body) if i and is_credit(s)), len(body))
             after = " ".join(body[cut:])
@@ -430,8 +484,7 @@ def quotes_on(text):
                     and not re.match(r"\s*(?:[-*] |\[\^[^\]]+\]:)", nxt.replace("- raw/", "")):
                 after = nxt
             quote = plain(" ".join(s.strip() for s in body[:cut])).strip()
-            before = " ".join(paras[n - 1][1]) if n and paras[n - 1][1][-1].rstrip().endswith(":") else ""
-            before = STOP.split(before)[-1] if before else ""
+            before = callout[2] if callout else heading(n)
             named = re.match(r"\*\*([^*]{2,40}?):?\*\*\s*(\([^)]*\))?\s*:?\s*(?=\")|\*\*([^*]{2,40}?)(?::\*\*|\*\*\s*(\([^)]*\))?\s*:)\s*", quote)
             if named:
                 quote, before = quote[named.end():], (named[2] or named[4] or "") + " " + (named[1] or named[3]) + ":"
@@ -441,7 +494,8 @@ def quotes_on(text):
                 quote, after = whole[1], (whole[2] or "") + " " + after
             elif tail and (CITES.search(tail[1])):
                 quote, after = quote[:tail.start()], tail[1] + " " + after
-            yield {"text": quote, "line": start, "before": before, "after": with_notes(after), "para": "", "kind": "block"}
+            yield {"text": quote, "line": start + bool(callout), "before": before, "after": with_notes(after), "para": "", "kind": "block",
+                   "over": before if not named else ""}
             continue
         para = re.sub("[\u201c\u201d]", '"', "\n".join(lines))
         spans = list(INLINE.finditer(para))
@@ -473,13 +527,17 @@ def quotes_on(text):
                 lo = max([lo] + [s.end() for s in spans if s.end() <= m.start()])
                 hi = min([hi] + [s.start() for s in spans if s.start() >= m.end()])
             line = para[:m.start()].count("\n")
+            points = re.match(r"(?:Those|These|That|This) (?:is|are|was|were)\b", masked[hi:].lstrip())
+            if points and hi < len(masked):  # "..." Those are Avery's words from March.
+                hi = min([s for s in stops if s > hi + 1] or [len(masked)])
+            before, after = masked[lo:m.start()], masked[m.end():hi]
+            if len(spans) == 1:
+                before, after = heading(n) + " | " + before, after + " | " + under(n)
             if row:
                 before, after = masked[:m.start()].replace("\x00", ""), masked[m.end():].replace("\x00", "")
-            else:
-                before, after = masked[lo:m.start()], masked[m.end():hi]
             yield {"text": m[1], "line": start + line, "before": before, "after": with_notes(after),
                    "para": with_notes(masked.replace("\x00", "")) if len(spans) == 1 else "",
-                   "kind": "row" if row else "inline"}
+                   "kind": "row" if row else "inline", "over": heading(n) if len(spans) == 1 and not row else ""}
 
 
 NAME = r"(?:the )?[^\W_][\w.'&-]*(?: \(?[A-Z][\w.'&-]*\)?){0,3}"
@@ -495,13 +553,16 @@ def names_claimed(q):
     out = []
 
     def credit(s):
-        for part in re.split(r"[,;()|\u00b7\u2022]|\s-{1,2}\s|\s[\u2014\u2013]\s|\.\s", s):
+        for part in re.split(r"[,;()|\u00b7\u2022]|\s-{1,2}\s|\s[\u2014\u2013\u2192]\s|(?<![\s.][A-Z])(?<!^[A-Z])(?<!Mr)(?<!Mrs)(?<!Ms)(?<!Dr)(?<!St)\.\s", s):
             part = part.strip(" .:*_[]\"'-\u2013\u2014")
             part = re.sub(r"^(?:the|by|said by|from)\s+", "", part, flags=re.I)
             if part and re.fullmatch(r"[^\W_][\w.'&-]*(?: [\w.'&-]+){0,3}", part) and part.lower() not in NOT_NAMES:
                 return part
         return None
 
+    over = strip(q.get("over", ""))
+    if over and not over.rstrip(" *_").endswith(":") and credit(over):
+        out.append((credit(over), False))
     if q["kind"] == "row":
         for cell in re.split(r"\|", before + "|" + after):
             name = credit(cell)
@@ -540,23 +601,53 @@ def names_claimed(q):
     return tidy
 
 
+CAPITALS = re.compile(r"(?:the )?[A-Z][\w'.-]*(?:\s+(?:(?:of|van|von|de)\s+)?[A-Z][\w'.-]*)*")
+
+
+def mentions(q, source, lib):
+    """Everyone the words around a quote name, if some original knows them. Catches phrasings no pattern lists."""
+    text = re.sub(r"(?<!\*)\*(?!\*)[^*\n]*\*(?!\*)", keep_name, q["before"] + " | " + q["after"])
+    text = DATE.sub(" | ", CITES.sub(" | ", text))
+    out = []
+    for m in CAPITALS.finditer(text):
+        parts = re.sub(r"'s?$", "", m[0].strip(" .")).split()
+        while parts and parts[0].lower() in NOT_NAMES:
+            parts.pop(0)
+        name = " ".join(parts)
+        if len(name) > 1 and lib.cast(name):
+            out.append(name)
+    labels = {s.lower() for s in source.speakers}
+    out += [w for w in re.findall(r"[\w-]+", text) if len(w) > 2 and w.lower() in labels and
+            (re.search(r"[\d_]|[a-z][A-Z]", w) or w.lower() in ("user", "assistant", "human", "system"))]
+    return out
+
+
 def keep_name(m):
     """Italics usually hold a title, which is not a person; '*Jack.*' with a source beside it is a credit."""
     inner = m[0].strip("*")
     return inner if CITES.search(inner) or len(inner.split()) == 1 else " "
 
 
+def known_shape(name):
+    """Two or more capitalised words, or a title and a name: a person even if no original knows them."""
+    parts = re.findall(r"[^\W\d_][\w'-]*", name)
+    return len(parts) > 1 and all(p[0].isupper() or p in ("of", "van", "von", "de") for p in parts) and bool(person(name) - TITLES)
+
+
 def judge_speaker(q, source, who, lib, authors):
     """None if the page's speaker agrees or it names nobody, else ('wrong', name, who) or ('doubt', name, None)."""
     aliases = source.aliases or lib.aliases
+    authors = [a for a in [source.author] + (authors or [])[:1] if a]
     title = person(os.path.splitext(os.path.basename(source.rel))[0].replace("_", " "))
     people = []
-    for name, in_credit in names_claimed(q):
+    for name, in_credit in names_claimed(q) + [(n, None) for n in mentions(q, source, lib)]:
         if source.speakers and person(name) and person(name) <= title and not any(same_person(name, s, aliases) for s in source.speakers):
             continue  # the file's own title
-        if in_credit or any(same_person(name, s, aliases) for s in source.speakers) or \
-                (re.search(r"[A-Z]", name) and lib.cast(name)):
+        if in_credit or (known_shape(name) and in_credit is not None) or any(same_person(name, s, aliases) for s in source.speakers) or \
+                (re.search(r"[A-Z]", name) and lib.cast(name)) or \
+                (in_credit is False and name[0].isupper() and authors and all(len(source.at.get(w, ())) > 1 for w in words(name))):
             people.append(name)
+    people = [n for n in people if not any(m.endswith(" " + n) for m in people)]  # "Mrs. Holt", not also "Holt"
     if not people:
         return None
     if who:
@@ -566,7 +657,7 @@ def judge_speaker(q, source, who, lib, authors):
                 return None
         return "wrong", people[0], who
     if authors:
-        return None if any(same_person(name, authors[0]) for name in people) else ("wrong", people[0], authors[0])
+        return None if any(same_person(name, a) for name in people for a in authors) else ("wrong", people[0], authors[0])
     if any(source.names_itself(name) for name in people):
         return None
     return ("doubt", people[0], None)
@@ -673,7 +764,8 @@ def file_authors(all_quotes, lib):
         for rel in lib.cited(q["after"] + " " + q["before"], page_dir)[0]:
             for s in lib.sources(rel):
                 if not s.speakers:
-                    tally[s.rel].update(n for n, _ in names_claimed(q) if s.names_itself(n))
+                    tally[s.rel].update(n for n, _ in names_claimed(q)
+                                        if (in_title(n, os.path.basename(rel)) if s.author else s.names_itself(n)))
     full = lambda n: len(person(n) - TITLES) > 1
     return {rel: sorted(c, key=lambda n: (-full(n), -c[n])) for rel, c in tally.items() if c}
 

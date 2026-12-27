@@ -255,6 +255,39 @@ class QuoteCase(unittest.TestCase):
             self.assertEqual(self.problems(page % good), [], good)
         self.assertEqual(self.problems(page % "Ned Harlow"), ["wrong-speaker"])
 
+    def test_speaker_and_date_are_read_from_wherever_the_page_puts_them(self):
+        q = "We should move the launch to June"
+        for page in ('- %s, %s\n  - "' + q + '"\n  - `raw/calls/planning.md`\n',
+                     "**%s — %s**\n\n> " + q + "\n> `raw/calls/planning.md`\n",
+                     "> [!quote] %s · %s\n> " + q + "\n> `raw/calls/planning.md`\n",
+                     '"' + q + '" Those are %s\'s words from %s, in `raw/calls/planning.md`.\n',
+                     '%s gives the reason (%s) — "' + q + '" — in `raw/calls/planning.md`.\n',
+                     '- `raw/calls/planning.md` → %s, "' + q + '", %s\n'):
+            self.assertEqual(self.check(page % ("Avery", "March 4, 2024"))["verified"], 1, page)
+            self.assertEqual(self.problems(page % ("Blake", "March 4, 2024")), ["wrong-speaker"], page)
+            self.assertEqual(self.problems(page % ("Avery", "March 5, 2024")), ["wrong-date"], page)
+
+    def test_abbreviated_titles_and_initials_stay_in_one_name(self):
+        self.write("raw/n.txt", "Mr. J. Alder: The gate was open.\nMrs. Birch: It was shut at nine.\nMr. J. Alder: Not so.\nMrs. Birch: I saw it.\n")
+        self.assertEqual(self.problems('Mr. J. Alder says "The gate was open." (raw/n.txt)\n'), [])
+        self.assertEqual(self.problems('Mrs. Birch says "The gate was open." (raw/n.txt)\n'), ["wrong-speaker"])
+
+    def test_capital_names_with_stage_directions_and_titles(self):
+        self.write("raw/p.txt", "HOLT [rising] Who took the lamp?\nIt was here.\n\nMRS. HOLT. I moved it to the hall.\n\n"
+                   "HOLT. You might have said.\n\nMRS. HOLT [coldly] I did say.\n")
+        self.assertEqual(self.problems('Holt: "It was here." (raw/p.txt)\n\nMrs. Holt: "I did say." (raw/p.txt)\n'), [])
+        self.assertEqual(self.problems('Mrs. Holt: "It was here." (raw/p.txt)\n'), ["wrong-speaker"])
+
+    def test_letters_with_a_stated_author_credited_to_the_person_they_are_to(self):
+        self.write("raw/letters.txt", "Collected letters\n\nAuthor: Ida Marsh\n\nTo Rowan:\n\nRowan, the frost came early.\nTell Rowan the barn stands.\n")
+        self.assertEqual(self.problems('Marsh: "the frost came early" (raw/letters.txt)\n'), [])
+        self.assertEqual(self.problems('**Rowan**: "the frost came early" (raw/letters.txt)\n'), ["wrong-speaker"])
+
+    def test_a_named_stranger_is_never_passed_silently(self):
+        self.write("raw/n.txt", "The river rose in the night.")
+        out = self.check('According to Mr. Edwin Vale, "The river rose in the night" (raw/n.txt).\n')
+        self.assertEqual([u["why"] for u in out["unverified"]], ["speaker-not-labelled"])
+
     # ----- honesty about limits -----
 
     def test_named_speaker_in_an_unlabelled_source_is_unverified(self):

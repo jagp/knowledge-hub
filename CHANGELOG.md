@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **New:** `scripts/quotes.py` checks every quote in the written layer against its
+  original: altered words, wrong speaker, wrong file, wrong date. It is read-only and
+  prints JSON.
+- **Rule mapping:** the weave's close-out rule "a sample of quotes (at least 10, or all of
+  them if fewer) is found verbatim, ignoring whitespace differences, in raw/ or its
+  extraction" is kept in `weave-into-hub`. `quotes.py` now checks every quote first, and the
+  sample is drawn from those it passed. `query-the-hub`'s "sampled quotes are verbatim"
+  now names the script.
+
 ## 0.1.1 — 2026-12-04
 
 Housekeeping only; no skill behavior changed.
