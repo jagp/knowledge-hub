@@ -184,7 +184,7 @@ class Runner:
 
     def call(self, prompt, cwd, cap, what, tools=("Read", "Grep", "Glob"), hub=False, system=None, writes=False):
         """One Claude Code run. Returns (reply, cost, seconds). It can read only its own folder and, for a hub, the plugin."""
-        cmd = [self.a.claude, "--bare", "-p", prompt, "--output-format", "json", "--model", self.a.model, "--effort", self.a.effort,
+        cmd = [self.a.claude, "--bare", "-p", "--output-format", "json", "--model", self.a.model, "--effort", self.a.effort,
                "--max-budget-usd", str(cap), "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                "--permission-mode", "dontAsk"]
         tools = list(tools)
@@ -200,11 +200,14 @@ class Runner:
         if allowed:
             cmd += ["--allowedTools", ",".join(allowed)]
         if system:
-            cmd += ["--system-prompt", system]
+            path = os.path.join(self.a.work, "prompts", hashlib.sha256(system.encode()).hexdigest()[:12] + ".txt")
+            if not os.path.exists(path):
+                write(path, system)
+            cmd += ["--system-prompt-file", path]
         self.ledger.hold(cap)
         usd, out = cap, {}  # if the cost is unknown, count the most it could be
         try:
-            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=self.a.timeout, stdin=subprocess.DEVNULL)
+            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=self.a.timeout, input=prompt)  # stdin: a Windows .cmd shim breaks long arguments
             try:
                 out = json.loads(proc.stdout)
                 usd = float(out.get("total_cost_usd", cap))
@@ -272,8 +275,9 @@ def report(a, ledger, chosen, notes):
 def trial(a):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("Set ANTHROPIC_API_KEY to a Claude Console key first. Nothing was run.")
-    if not shutil.which(a.claude):
-        sys.exit(f"Can't find Claude Code ({a.claude}). Install it, or pass its path with --claude.")
+    a.claude, asked = shutil.which(a.claude), a.claude
+    if not a.claude:
+        sys.exit(f"Can't find Claude Code ({asked}). Install it, or pass its path with --claude.")
     a.work = os.path.abspath(a.work)
     os.makedirs(a.work, exist_ok=True)
     data = os.path.abspath(a.data or os.path.join(a.work, "data"))

@@ -16,7 +16,7 @@ SCRIPT = os.path.join(HERE, "..", "bench", "lme.py")
 FAKE = '''#!%s
 import json, os, sys
 log = os.environ["FAKE_LOG"]
-with open(log, "a") as fh: fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
+with open(log, "a") as fh: fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "stdin": sys.stdin.read()}) + "\\n")
 print(json.dumps({"result": "It is \\\\boxed{blue}", "total_cost_usd": float(os.environ.get("FAKE_COST", "0.5")),
                   "duration_ms": 1000, "usage": {"input_tokens": 10, "output_tokens": 5}, "subtype": "success"}))
 '''
@@ -107,7 +107,8 @@ class BenchCase(unittest.TestCase):
             split = json.load(fh)
         self.assertEqual(len(split["sealed"]), 6)
         self.assertFalse(set(split["trial"]) & set(split["sealed"]))
-        prompts = " ".join(" ".join(c["argv"]) for c in self.calls())
+        prompts = " ".join(" ".join(c["argv"]) + c["stdin"] for c in self.calls())
+        self.assertIn("What colour is", prompts)
         for q in split["sealed"]:
             self.assertNotIn(f"colour is {q[1:]}?", prompts)
         for cwd in {c["cwd"] for c in self.calls()}:
