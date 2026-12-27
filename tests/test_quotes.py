@@ -173,6 +173,88 @@ class QuoteCase(unittest.TestCase):
         out = self.check(page)
         self.assertEqual((out["verified"], out["unverified"], out["mismatches"]), (1, [], []))
 
+    # ----- the many ways a page cites, and a source labels -----
+
+    def test_footnote_wikilink_and_bare_file_name_are_citations(self):
+        self.write("raw/other.txt", "Nothing relevant is in here.")
+        q = "We should move the launch to June"
+        for page in ('"%s"[^1]\n\n[^1]: Planning call, `raw/%s`.\n', '"%s" ([[raw/%s]])\n', '"%s" (`%s`)\n'):
+            self.assertEqual(self.problems(page % (q, "calls/planning.md" if "raw/" in page else "planning.md")), [], page)
+            self.assertEqual(self.problems(page % (q, "other.txt")), ["wrong-file"], page)
+
+    def test_table_row_carries_speaker_date_and_file(self):
+        row = "| Line | Who | When | File |\n|---|---|---|---|\n| \"The budget is approved, so lets go.\" | %s | %s | `raw/calls/planning.md` |\n"
+        self.assertEqual(self.problems(row % ("Avery", "April 10, 2024")), [])
+        self.assertEqual(self.problems(row % ("Blake", "April 10, 2024")), ["wrong-speaker"])
+        self.assertEqual(self.problems(row % ("Avery", "April 11, 2024")), ["wrong-date"])
+
+    def test_nested_quote_marks_may_change_style(self):
+        self.write("raw/n.txt", 'He turned and said "Good evening." to them all.')
+        self.assertEqual(self.problems("\"He turned and said 'Good evening.' to them\" (raw/n.txt)\n"), [])
+
+    def test_bracketed_capital_marks_a_changed_first_letter(self):
+        self.assertEqual(self.problems('"[w]e should move the launch" (raw/calls/planning.md)\n'), [])
+
+    def test_chat_nicknames_and_a_date_in_the_file_name(self):
+        self.write("raw/chat-2005-06-27.txt", "[09:30] <ann7> what is a good text browser?\n[09:31] <bo_b> try links or lynx first\n")
+        self.assertEqual(self.problems("> try links or lynx first\n> - bo_b, 2005-06-27, raw/chat-2005-06-27.txt\n"), [])
+        self.assertEqual(self.problems('ann7: "try links or lynx first" (raw/chat-2005-06-27.txt)\n'), ["wrong-speaker"])
+        self.assertEqual(self.problems("> try links or lynx first\n> - bo_b, 2005-06-25, raw/chat-2005-06-27.txt\n"), ["wrong-date"])
+
+    def test_play_labels_in_html_cells_and_with_stage_directions(self):
+        rows = [("Ann", "I never said so."), ("Bob", "You wrote it down twice."), ("Ann", "That was a joke."), ("Bob", "Not to me.")]
+        self.write("raw/p.xhtml", "<table>%s</table>" % "".join("<tr>\n<td>%s</td>\n<td>%s</td>\n</tr>\n" % r for r in rows))
+        self.write("raw/p.txt", "\n\n".join("%s (rising). %s" % r for r in rows))
+        for f in ("p.xhtml", "p.txt"):
+            self.assertEqual(self.problems('Bob: "You wrote it down twice." (raw/%s)\n' % f), [], f)
+            self.assertEqual(self.problems('Ann: "You wrote it down twice." (raw/%s)\n' % f), ["wrong-speaker"], f)
+
+    def test_initials_match_the_full_name_the_source_pairs_them_with(self):
+        self.write("raw/m.md", "Present: Robin Park (RPK), Sam Lee (SLE)\n\nRPK: The queue is empty now.\nSLE: Then we can stop here.\n")
+        self.assertEqual(self.problems('Robin Park said "The queue is empty now" (raw/m.md).\n'), [])
+        self.assertEqual(self.problems('Sam Lee said "The queue is empty now" (raw/m.md).\n'), ["wrong-speaker"])
+
+    def test_author_named_only_by_the_file_or_its_title(self):
+        self.write("raw/1961-Harlow.txt", "Address by the Minister. May 25, 1961\n\nWe choose the longer road today.\nIt will cost us more.\n")
+        self.write("raw/1970-Osgood.txt", "Address by the Minister. June 2, 1970\n\nNothing else.\n")
+        page = ("> It will cost us more.\n> - Harlow, raw/1961-Harlow.txt\n\n"
+                "> We choose the longer road today.\n> - %s, %s, raw/1961-Harlow.txt\n")
+        self.assertEqual(self.problems(page % ("Minister Harlow", "25 May 1961")), [])
+        self.assertEqual(self.problems(page % ("Minister Osgood", "25 May 1961")), ["wrong-speaker"])
+        self.assertEqual(self.problems(page % ("Harlow", "24 May 1961")), ["wrong-date"])
+
+    def test_short_dated_lines_date_what_follows(self):
+        self.write("raw/CHANGES.rst", "Version 2\n---------\n\nReleased 2023-09-30\n\n-   Restructure the app classes.\n\n"
+                   "Version 1\n---------\n\nReleased 2021-05-21\n\n-   Add the first handler.\n")
+        self.assertEqual(self.problems('September 30, 2023: "Restructure the app classes" (raw/CHANGES.rst)\n'), [])
+        self.assertEqual(self.problems('September 30, 2013: "Restructure the app classes" (raw/CHANGES.rst)\n'), ["wrong-date"])
+
+    def test_more_block_and_table_layouts(self):
+        for page in ("> **%s** (March 4, 2024): \"We should move the launch to June\"\n> `raw/calls/planning.md`\n",
+                     "%s:\n\n> We should move the launch to June\n\nSource: `raw/calls/planning.md`\n",
+                     "| Passage | Speaker | File |\n|---|---|---|\n| We should move the launch to June | %s | `raw/calls/planning.md` |\n"):
+            self.assertEqual(self.check(page % "Avery")["verified"], 1, page)
+            self.assertEqual(self.problems(page % "Blake"), ["wrong-speaker"], page)
+
+    def test_dash_and_ellipsis_typing_is_not_a_change(self):
+        self.write("raw/n.txt", "We still have problems--plenty of them, and more to come before the winter is out.")
+        self.assertEqual(self.problems('"problems — plenty of them . . . before the winter" (raw/n.txt)\n'), [])
+
+    def test_prose_with_colons_and_repeated_short_lines_has_no_speakers(self):
+        self.write("raw/n.txt", "He made one thing clear to\nit: nobody would go.\nThe list ran\nto: bread, salt\nand oil.\n"
+                   "The error was\nlike: a door left open all night\n")
+        self.assertEqual(self.problems('The text has it as "a door left open all night" (raw/n.txt).\n'), [])
+
+    def test_people_who_share_a_surname_are_told_apart(self):
+        self.write("raw/play.txt", "Lady Marl: Who left the gate open?\nMarl: I shut it at dusk.\nLady Marl: Then who came in?\nMarl: Nobody.\n")
+        self.assertEqual(self.problems('"I shut it at dusk." (Lady Marl, raw/play.txt)\n'), ["wrong-speaker"])
+        self.assertEqual(self.problems('"I shut it at dusk." (Marl, raw/play.txt)\n'), [])
+        self.write("raw/harlow-letters.txt", "The river is high.\n\nThe road is dry again.\n")
+        page = '"The river is high." (Tess Harlow, raw/harlow-letters.txt)\n\n"The road is dry again." (%s, raw/harlow-letters.txt)\n\n"The river is high." (Tess Harlow, raw/harlow-letters.txt)\n'
+        for good in ("Tess Harlow", "Harlow", "TH"):
+            self.assertEqual(self.problems(page % good), [], good)
+        self.assertEqual(self.problems(page % "Ned Harlow"), ["wrong-speaker"])
+
     # ----- honesty about limits -----
 
     def test_named_speaker_in_an_unlabelled_source_is_unverified(self):
