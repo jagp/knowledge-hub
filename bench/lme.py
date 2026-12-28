@@ -256,7 +256,7 @@ def report(a, ledger, chosen, notes):
     for r in rows:
         by[r["setup"]][r["id"]] = r
     out = {"model": a.model, "effort": a.effort, "spentUsd": round(ledger.spent, 4), "limitUsd": a.budget, "questions": len(chosen),
-           "notes": notes, "setups": {}}
+           "notes": [n if c == 1 else f"{n} ({c} times)" for n, c in collections.Counter(notes).items()], "setups": {}}
     for setup in SETUPS:
         got = list(by[setup].values())
         if got:
