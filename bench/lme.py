@@ -27,25 +27,29 @@ SCORER_URL = "https://codeload.github.com/xiaowu0162/LongMemEval-V2/tar.gz/refs/
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")  # one spelling for prompts and permissions
 SETUPS = ("plain", "originals", "wiki", "search")
 SEED = "knowledge-hub-lme-v2"
+PROTOCOL = 2  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
 
 RULES = ("If you do not know the answer, output exactly \\boxed{UNKNOWN}. Do not guess. If you believe the question's premise is "
          "wrong, say in \\boxed{} why it is flawed. Otherwise put only the final answer in \\boxed{}.")
 LAYOUT = ("raw/<session>/steps.md holds one past session: its goal, its outcome, and each step's URL, reasoning and action. "
           "raw/<session>/screens.md holds the text of the page at each step, under the same step numbers. "
           "raw/sessions.md lists every session's goal and outcome.")
-ASK = ("You are an experienced colleague in a web environment with a customized shopping site, its admin site, and a forum. "
-       "Your memory of it is this folder. " + LAYOUT + "\n\n{how}\n\nQuestion:\n{question}\n{image}\n" + RULES +
+# --bare offers neither the Skill tool nor Grep and Glob, so skills start as slash commands and every setup searches in the shell.
+ASK = ("{how}You are an experienced colleague in a web environment with a customized shopping site, its admin site, and a forum. "
+       "Your memory of it is this folder. " + LAYOUT + " Search and read the files with read-only shell "
+       "commands such as grep and sed.{more}\n\nQuestion:\n{question}\n{image}\n" + RULES +
        " Nobody is there to answer questions, and nothing may be written. End your reply with the \\boxed{{}} line.")
 HOW = {
-    "plain": "Look through the files to answer.",
-    "originals": "Use the query-the-hub skill on this hub. Its written layer is empty, so work from raw/.",
-    "wiki": "Use the query-the-hub skill on this hub: its wiki first, then raw/ to confirm or fill gaps.",
-    "search": ("Use the query-the-hub skill on this hub. Its written layer is empty, so work from raw/. To find where to read, run "
+    "plain": "",
+    "originals": " The hub's written layer is empty, so work from raw/.",
+    "wiki": " Use the hub's wiki first, then raw/ to confirm or fill gaps.",
+    "search": (" The hub's written layer is empty, so work from raw/. To find where to read, run "
                "`python -I \"{plugin}/scripts/search.py\" . \"words the page would use\"`, then open the files it names."),
 }
-WEAVE = ("Use the weave-into-hub skill on this hub for these sessions: {ids}. " + LAYOUT + " Read each steps.md in full, and "
+WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " Read each steps.md in full, and "
          "screens.md where a detail matters. Nobody is there to answer questions: use note-and-list for conflicts, mark inferences, "
-         "and do not ask. Write what an experienced colleague would know: where things are on each page, exact labels and options, how "
+         "and do not ask. Create a page with the Edit tool and an empty old_string. Skip the raw manifest: raw/ can't be changed "
+         "here. Write what an experienced colleague would know: where things are on each page, exact labels and options, how "
          "states change after an action, the steps of each recurring task, what fails here and the way round it, and what this "
          "environment does not have. Organise by site and feature, not by session, extend pages that exist, cite each session, and "
          "keep the index current.")
@@ -186,17 +190,16 @@ class Runner:
     def __init__(self, a, ledger):
         self.a, self.ledger, self.stop = a, ledger, threading.Event()
 
-    def call(self, prompt, cwd, cap, what, tools=("Read", "Grep", "Glob"), hub=False, system=None, writes=False):
+    def call(self, prompt, cwd, cap, what, tools=("Read", "Bash"), hub=False, system=None, writes=False):
         """One Claude Code run. Returns (reply, cost, seconds, refused tool calls). It can read only its own folder and, for a hub, the plugin."""
         cmd = [self.a.claude, "--bare", "-p", "--output-format", "json", "--model", self.a.model, "--effort", self.a.effort,
                "--max-budget-usd", str(cap), "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                "--permission-mode", "dontAsk"]
         tools = list(tools)
-        allowed = list(tools)
+        allowed = [t for t in tools if t != "Bash"]  # the shell keeps its own rule: read-only commands run, the rest is refused
         if hub:
             cmd += ["--plugin-dir", PLUGIN, "--add-dir", PLUGIN]
-            tools += ["Skill", "Bash"]
-            allowed += ["Skill", f"Bash(python -I \"{PLUGIN}/scripts/*)", f"Bash(python -I {PLUGIN}/scripts/*)"]
+            allowed += [f"Bash({py} -I {q}{PLUGIN}/scripts/*)" for py in ("python", "python3") for q in ('"', "")]
         if writes:
             tools += ["Write", "Edit"]
             allowed += ["Write(./wiki/**)", "Edit(./wiki/**)"]
@@ -228,7 +231,7 @@ class Runner:
             detail = str(out.get("result") or out.get("subtype"))
             if out.get("subtype") != "error_max_budget_usd":
                 raise RuntimeError(f"{what}: {detail[-400:]}")
-        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000, len(out.get("permission_denials") or [])
+        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000, [refusal(d) for d in out.get("permission_denials") or []]
 
     def judge(self, **k):
         """Stands in for the scorer's model call: the same messages, graded by Claude."""
@@ -237,11 +240,20 @@ class Runner:
         return self.call(user, self.a.work, self.a.judge_cap, "grade", tools=(), system=system)[0]
 
 
+def refusal(d):
+    given = d.get("tool_input") or {}
+    return f"{d.get('tool_name')}: {given.get('command') or given.get('file_path') or ''}"[:160]
+
+
+def current(path):
+    return [r for r in read_jsonl(path) if r.get("v") == PROTOCOL]
+
+
 def build_wiki(run, base, a):
     """Weave the sessions in batches, with nobody there. Stops at the wiki's share of the budget."""
     folder = os.path.join(base, "wiki")
     state = os.path.join(a.work, "wiki.jsonl")
-    done = {i for r in read_jsonl(state) for i in r["ids"]}
+    done = {i for r in current(state) for i in r["ids"]}
     ids = sorted(d for d in os.listdir(os.path.join(folder, "raw")) if d != "sessions.md" and d not in done)
     weaves = lambda: sum(r["usd"] for r in read_jsonl(run.ledger.path) if r["what"] == "weave")  # failed weaves count too
     spent = weaves()
@@ -252,13 +264,16 @@ def build_wiki(run, base, a):
         batch, ids = ids[:a.batch], ids[a.batch:]
         _, usd, _, _ = run.call(WEAVE.format(ids=", ".join(batch)), folder, cap, "weave", hub=True, writes=True)
         spent = weaves()
-        append(state, {"ids": batch, "usd": usd})
+        pages = [f for _, _, fs in os.walk(os.path.join(folder, "wiki")) for f in fs if f not in ("index.md", "changelog.md")]
+        if not pages:
+            raise RuntimeError("the first sessions were read but no page was written, so nothing more was spent on it")
+        append(state, {"v": PROTOCOL, "ids": batch, "usd": usd})
         print(f"wiki: {len(ids)} sessions left, ${spent:.2f}", file=sys.stderr)
     return True
 
 
 def report(a, ledger, chosen, notes):
-    rows = read_jsonl(os.path.join(a.work, "answers.jsonl"))
+    rows = current(os.path.join(a.work, "answers.jsonl"))
     by = collections.defaultdict(dict)
     for r in rows:
         by[r["setup"]][r["id"]] = r
@@ -271,7 +286,8 @@ def report(a, ledger, chosen, notes):
             out["setups"][setup] = {"answered": len(got), "correct": right, "accuracy": round(right / len(got), 4),
                                     "usdPerQuestion": round(sum(r["usd"] for r in got) / len(got), 4),
                                     "secondsPerQuestion": round(sum(r["seconds"] for r in got) / len(got), 1),
-                                    "refusedToolCalls": sum(r.get("refused", 0) for r in got)}
+                                    "refusedToolCalls": sum(len(r["refused"]) for r in got),
+                                    "refusedExamples": list(dict.fromkeys(x for r in got for x in r["refused"]))[:5]}
     for setup in out["setups"]:
         if setup != "plain" and "plain" in out["setups"]:
             both = [i for i in by[setup] if i in by["plain"]]
@@ -290,6 +306,8 @@ def trial(a):
     if not shutil.which("python"):
         sys.exit("The hub's scripts are run as `python`, and that command isn't on your PATH. Make and activate a virtual "
                  "environment (python3 -m venv .venv), then run this again. Nothing was run.")
+    if os.name == "nt" and not shutil.which("git"):
+        sys.exit("Install Git for Windows first: Claude Code needs its Bash here. Nothing was run.")
     if not a.claude:
         sys.exit(f"Can't find Claude Code ({asked}). Install it, or pass its path with --claude.")
     a.work = os.path.abspath(a.work)
@@ -315,8 +333,8 @@ def trial(a):
     notes, setups = [], [s for s in SETUPS if s in a.setups.split(",")]
     answers = os.path.join(a.work, "answers.jsonl")
     replies = os.path.join(a.work, "replies.jsonl")  # paid for, perhaps not graded yet
-    paid = {(r["setup"], r["id"]): r for r in read_jsonl(replies)}
-    done = {(r["setup"], r["id"]) for r in read_jsonl(answers)}
+    paid = {(r["setup"], r["id"]): r for r in current(replies)}
+    done = {(r["setup"], r["id"]) for r in current(answers)}
     lock = threading.Lock()
 
     def one(setup, q):
@@ -329,12 +347,13 @@ def trial(a):
                 os.makedirs(os.path.dirname(local), exist_ok=True)
                 shutil.copy(kept, local)
             image = f"The question comes with an image: question-images/{os.path.basename(local)}\n"
-        prompt = ASK.replace("{how}", HOW[setup].replace("{plugin}", PLUGIN)).replace("{question}", q["question"]).replace("{image}", image) \
+        prompt = ASK.replace("{how}", "" if setup == "plain" else "/knowledge-hub:query-the-hub --hub . ") \
+            .replace("{more}", HOW[setup].replace("{plugin}", PLUGIN)).replace("{question}", q["question"]).replace("{image}", image) \
             .replace("{{}}", "{}")
         got = paid.get((setup, q["id"]))
         if not got:
             reply, usd, seconds, refused = run.call(prompt, os.path.join(base, setup), a.cap, f"answer:{setup}", hub=setup != "plain")
-            got = {"setup": setup, "id": q["id"], "reply": reply, "usd": usd, "seconds": seconds, "refused": refused}
+            got = {"v": PROTOCOL, "setup": setup, "id": q["id"], "reply": reply, "usd": usd, "seconds": seconds, "refused": refused}
             with lock:
                 append(replies, got)
         reply = got["reply"]
@@ -346,7 +365,7 @@ def trial(a):
                      "evaluator_api_key": "unused"} if name.startswith("llm") else {}
             correct = bool(scorer.eval_from_spec(q["eval_function"], reply if name.startswith("llm") else final, q["answer"], **extra))
         with lock:
-            append(answers, {"setup": setup, "id": q["id"], "type": q["question_type"], "correct": correct, "usd": got["usd"],
+            append(answers, {"v": PROTOCOL, "setup": setup, "id": q["id"], "type": q["question_type"], "correct": correct, "usd": got["usd"],
                              "seconds": got["seconds"], "refused": got["refused"], "answer": final, "reply": reply})
             done.add((setup, q["id"]))
             print(f"answers: {sum(s in ready for s, _ in done)}/{len(chosen) * len(ready)}, {setup}, ${ledger.spent:.2f} spent in all",

@@ -15,8 +15,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "bench", "lme.py")
 FAKE = '''#!%s
 import json, os, sys
-log = os.environ["FAKE_LOG"]
-with open(log, "a") as fh: fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "stdin": sys.stdin.read()}) + "\\n")
+log, said = os.environ["FAKE_LOG"], sys.stdin.read()
+with open(log, "a") as fh: fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "stdin": said}) + "\\n")
+if "weave-into-hub" in said and not os.environ.get("FAKE_NO_PAGES"):
+    with open("wiki/page.md", "w") as fh: fh.write("# Page")
 import time
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 print(json.dumps({"permission_denials": [{"tool_name": "Bash"}], "result": "It is \\\\boxed{blue}", "total_cost_usd": float(os.environ.get("FAKE_COST", "0.5")),
@@ -141,6 +143,36 @@ class BenchCase(unittest.TestCase):
         self.assertIn("4/4", proc.stderr)
         with open(self.work + "/report.json") as fh:
             self.assertEqual(json.load(fh)["setups"]["plain"]["refusedToolCalls"], 4)
+
+    def test_plain_gets_a_shell_too_and_hub_setups_start_the_skill(self):
+        self.run_trial("--budget", "50", "--setups", "plain,search")
+        for c in self.calls():
+            hub = "--plugin-dir" in c["argv"]
+            self.assertEqual(c["argv"][c["argv"].index("--tools") + 1], "Read,Bash")
+            self.assertEqual(c["stdin"].startswith("/knowledge-hub:query-the-hub"), hub)
+
+    def test_answers_from_an_older_protocol_are_ignored_but_their_cost_counts(self):
+        os.makedirs(self.work)
+        with open(self.work + "/answers.jsonl", "w") as fh:
+            fh.write(json.dumps({"setup": "plain", "id": "q1", "correct": True, "usd": 1, "seconds": 1, "refused": 3}) + "\n")
+        with open(self.work + "/spending.jsonl", "w") as fh:
+            fh.write(json.dumps({"what": "answer:plain", "usd": 1}) + "\n")
+        self.run_trial("--budget", "50", "--setups", "plain")
+        with open(self.work + "/report.json") as fh:
+            rep = json.load(fh)
+        self.assertEqual((rep["setups"]["plain"]["answered"], rep["spentUsd"]), (4, 3.0))
+
+    def test_a_wiki_build_that_writes_nothing_stops_at_once(self):
+        self.run_trial("--budget", "50", "--setups", "wiki", "--batch", "1", FAKE_NO_PAGES="1")
+        self.assertEqual(len(self.calls()), 1)
+        with open(self.work + "/report.json") as fh:
+            self.assertIn("no page was written", json.load(fh)["notes"][0])
+
+    def test_the_wiki_setup_runs_after_every_session_is_woven(self):
+        self.run_trial("--budget", "50", "--setups", "wiki", "--batch", "1")
+        self.assertEqual(sum("weave-into-hub" in c["stdin"] for c in self.calls()), 3)
+        with open(self.work + "/report.json") as fh:
+            self.assertEqual(json.load(fh)["setups"]["wiki"]["answered"], 4)
 
     def test_a_small_first_run_is_reused_by_the_full_one(self):
         self.run_trial("--budget", "5", "--setups", "plain", "--questions", "2")
