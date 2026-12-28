@@ -4,9 +4,19 @@
 plain Claude, the hub over the originals, the hub with a wiki, and the originals with
 search. It is a development tool; no skill uses it.
 
+Start small. This spends at most $8, and the full run reuses what it answers:
+
+```bash
+python -I bench/lme.py trial --budget 8 --questions 2 --setups plain,originals,search
+```
+
+Then the full trial. The limit is for everything spent so far, the small run included:
+
 ```bash
 python -I bench/lme.py trial --budget 200
 ```
+
+Ctrl+C stops it: nothing queued starts, and the same command carries on later.
 
 It needs Claude Code, Python 3.10 or later, about 3 GB of disk, and a Claude Console key in
 `ANTHROPIC_API_KEY`. The limit covers everything, including grading, building the wiki,

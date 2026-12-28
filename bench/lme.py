@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 DATA_URL = "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/main/"
 SCORER_URL = "https://codeload.github.com/xiaowu0162/LongMemEval-V2/tar.gz/refs/heads/main"
-PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")  # one spelling for prompts and permissions
 SETUPS = ("plain", "originals", "wiki", "search")
 SEED = "knowledge-hub-lme-v2"
 
@@ -180,10 +180,10 @@ def render(work, trajectories, wanted):
 
 class Runner:
     def __init__(self, a, ledger):
-        self.a, self.ledger = a, ledger
+        self.a, self.ledger, self.stop = a, ledger, threading.Event()
 
     def call(self, prompt, cwd, cap, what, tools=("Read", "Grep", "Glob"), hub=False, system=None, writes=False):
-        """One Claude Code run. Returns (reply, cost, seconds). It can read only its own folder and, for a hub, the plugin."""
+        """One Claude Code run. Returns (reply, cost, seconds, refused tool calls). It can read only its own folder and, for a hub, the plugin."""
         cmd = [self.a.claude, "--bare", "-p", "--output-format", "json", "--model", self.a.model, "--effort", self.a.effort,
                "--max-budget-usd", str(cap), "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                "--permission-mode", "dontAsk"]
@@ -204,6 +204,8 @@ class Runner:
             if not os.path.exists(path):
                 write(path, system)
             cmd += ["--system-prompt-file", path]
+        if self.stop.is_set():
+            raise OverBudget("stopped by you")
         self.ledger.hold(cap)
         usd, out = cap, {}  # if the cost is unknown, count the most it could be
         try:
@@ -219,7 +221,7 @@ class Runner:
             detail = str(out.get("result") or out.get("subtype"))
             if out.get("subtype") != "error_max_budget_usd":
                 raise RuntimeError(f"{what}: {detail[-400:]}")
-        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000
+        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000, len(out.get("permission_denials") or [])
 
     def judge(self, **k):
         """Stands in for the scorer's model call: the same messages, graded by Claude."""
@@ -234,14 +236,15 @@ def build_wiki(run, base, a):
     state = os.path.join(a.work, "wiki.jsonl")
     done = {i for r in read_jsonl(state) for i in r["ids"]}
     ids = sorted(d for d in os.listdir(os.path.join(folder, "raw")) if d != "sessions.md" and d not in done)
-    spent = sum(r["usd"] for r in read_jsonl(state))
+    weaves = lambda: sum(r["usd"] for r in read_jsonl(run.ledger.path) if r["what"] == "weave")  # failed weaves count too
+    spent = weaves()
     while ids:
         cap = min(a.weave_cap, a.wiki_budget - spent)
         if cap < 0.5:
             return False
         batch, ids = ids[:a.batch], ids[a.batch:]
-        _, usd, _ = run.call(WEAVE.format(ids=", ".join(batch)), folder, cap, "weave", hub=True, writes=True)
-        spent += usd
+        _, usd, _, _ = run.call(WEAVE.format(ids=", ".join(batch)), folder, cap, "weave", hub=True, writes=True)
+        spent = weaves()
         append(state, {"ids": batch, "usd": usd})
         print(f"wiki: {len(ids)} sessions left, ${spent:.2f}", file=sys.stderr)
     return True
@@ -260,7 +263,8 @@ def report(a, ledger, chosen, notes):
             right = sum(r["correct"] for r in got)
             out["setups"][setup] = {"answered": len(got), "correct": right, "accuracy": round(right / len(got), 4),
                                     "usdPerQuestion": round(sum(r["usd"] for r in got) / len(got), 4),
-                                    "secondsPerQuestion": round(sum(r["seconds"] for r in got) / len(got), 1)}
+                                    "secondsPerQuestion": round(sum(r["seconds"] for r in got) / len(got), 1),
+                                    "refusedToolCalls": sum(r.get("refused", 0) for r in got)}
     for setup in out["setups"]:
         if setup != "plain" and "plain" in out["setups"]:
             both = [i for i in by[setup] if i in by["plain"]]
@@ -276,6 +280,9 @@ def trial(a):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("Set ANTHROPIC_API_KEY to a Claude Console key first. Nothing was run.")
     a.claude, asked = shutil.which(a.claude), a.claude
+    if not shutil.which("python"):
+        sys.exit("The hub's scripts are run as `python`, and that command isn't on your PATH. Make and activate a virtual "
+                 "environment (python3 -m venv .venv), then run this again. Nothing was run.")
     if not a.claude:
         sys.exit(f"Can't find Claude Code ({asked}). Install it, or pass its path with --claude.")
     a.work = os.path.abspath(a.work)
@@ -300,6 +307,8 @@ def trial(a):
         scorer._create_openai_client = lambda *x, **k: None
     notes, setups = [], [s for s in SETUPS if s in a.setups.split(",")]
     answers = os.path.join(a.work, "answers.jsonl")
+    replies = os.path.join(a.work, "replies.jsonl")  # paid for, perhaps not graded yet
+    paid = {(r["setup"], r["id"]): r for r in read_jsonl(replies)}
     done = {(r["setup"], r["id"]) for r in read_jsonl(answers)}
     lock = threading.Lock()
 
@@ -315,7 +324,13 @@ def trial(a):
             image = f"The question comes with an image: question-images/{os.path.basename(local)}\n"
         prompt = ASK.replace("{how}", HOW[setup].replace("{plugin}", PLUGIN)).replace("{question}", q["question"]).replace("{image}", image) \
             .replace("{{}}", "{}")
-        reply, usd, seconds = run.call(prompt, os.path.join(base, setup), a.cap, f"answer:{setup}", hub=setup != "plain")
+        got = paid.get((setup, q["id"]))
+        if not got:
+            reply, usd, seconds, refused = run.call(prompt, os.path.join(base, setup), a.cap, f"answer:{setup}", hub=setup != "plain")
+            got = {"setup": setup, "id": q["id"], "reply": reply, "usd": usd, "seconds": seconds, "refused": refused}
+            with lock:
+                append(replies, got)
+        reply = got["reply"]
         final = scorer.extract_boxed_answer(reply)
         correct = False
         if reply and not scorer.is_unknown(final):
@@ -324,8 +339,11 @@ def trial(a):
                      "evaluator_api_key": "unused"} if name.startswith("llm") else {}
             correct = bool(scorer.eval_from_spec(q["eval_function"], reply if name.startswith("llm") else final, q["answer"], **extra))
         with lock:
-            append(answers, {"setup": setup, "id": q["id"], "type": q["question_type"], "correct": correct, "usd": usd, "seconds": seconds,
-                             "answer": final, "reply": reply})
+            append(answers, {"setup": setup, "id": q["id"], "type": q["question_type"], "correct": correct, "usd": got["usd"],
+                             "seconds": got["seconds"], "refused": got["refused"], "answer": final, "reply": reply})
+            done.add((setup, q["id"]))
+            print(f"answers: {sum(s in ready for s, _ in done)}/{len(chosen) * len(ready)}, {setup}, ${ledger.spent:.2f} spent in all",
+                  file=sys.stderr, flush=True)
 
     # Question by question across setups, so a run the budget cuts short still compares like with like.
     ready = [s for s in setups if s != "wiki"]
@@ -335,13 +353,24 @@ def trial(a):
                 ready = setups
             else:
                 notes.append("The wiki reached its share of the budget before covering every session, so its setup was not run.")
+        except KeyboardInterrupt:
+            run.stop.set()
+            notes.append("Stopped by you during the wiki build. Run the same command to carry on.")
         except (OverBudget, RuntimeError, subprocess.TimeoutExpired) as e:
             notes.append(f"The wiki build stopped: {e}")
     todo = [(s, q) for q in chosen for s in ready if (s, q["id"]) not in done]
+    if run.stop.is_set():
+        todo = []
     with ThreadPoolExecutor(a.parallel) as pool:
         for job in [pool.submit(one, *t) for t in todo]:
+            if run.stop.is_set():
+                break
             try:
                 job.result()
+            except KeyboardInterrupt:
+                run.stop.set()  # nothing queued starts now; a call cut off mid-way is counted at its full cap
+                pool.shutdown(wait=False, cancel_futures=True)
+                notes.insert(0, "Stopped by you. Run the same command to carry on.")
             except OverBudget as e:
                 if not any(n.startswith("Stopped at the limit") for n in notes):
                     notes.append(f"Stopped at the limit: {e}")

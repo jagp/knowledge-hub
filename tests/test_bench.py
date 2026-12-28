@@ -9,7 +9,7 @@ What is pinned here, because it spends the owner's money or decides what a score
 
 Stdlib only. Run: python -I -m unittest discover -s tests
 """
-import json, os, stat, subprocess, sys, tempfile, unittest
+import json, os, signal, stat, subprocess, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "bench", "lme.py")
@@ -17,15 +17,20 @@ FAKE = '''#!%s
 import json, os, sys
 log = os.environ["FAKE_LOG"]
 with open(log, "a") as fh: fh.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "stdin": sys.stdin.read()}) + "\\n")
-print(json.dumps({"result": "It is \\\\boxed{blue}", "total_cost_usd": float(os.environ.get("FAKE_COST", "0.5")),
+import time
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
+print(json.dumps({"permission_denials": [{"tool_name": "Bash"}], "result": "It is \\\\boxed{blue}", "total_cost_usd": float(os.environ.get("FAKE_COST", "0.5")),
                   "duration_ms": 1000, "usage": {"input_tokens": 10, "output_tokens": 5}, "subtype": "success"}))
 '''
 SCORER = '''
 def extract_boxed_answer(t): return t.split("boxed{")[-1].split("}")[0]
 def is_unknown(a): return a.lower() == "unknown"
 def _call_chat_completion(**k): raise RuntimeError("must be replaced")
+import os
 def eval_name(s): return s.split("|")[0]
-def eval_from_spec(spec, prediction, answer, **k): return extract_boxed_answer(prediction) == answer
+def eval_from_spec(spec, prediction, answer, **k):
+    if os.environ.get("FAKE_BAD_GRADE"): raise ValueError("unreadable grade")
+    return extract_boxed_answer(prediction) == answer
 '''
 
 
@@ -60,13 +65,20 @@ class BenchCase(unittest.TestCase):
         with open(os.path.join(self.data, name), "w") as fh:
             fh.write("\n".join(json.dumps(r) for r in rows))
 
-    def run_trial(self, *args, key="test", cost="0.5"):
-        env = dict(os.environ, FAKE_LOG=self.log, FAKE_COST=cost)
+    def run_trial(self, *args, key="test", cost="0.5", **extra):
+        env = self.env(key, cost, extra)
+        return subprocess.run(self.command(*args), capture_output=True, text=True, env=env)
+
+    def env(self, key="test", cost="0.5", extra=()):
+        env = dict(os.environ, FAKE_LOG=self.log, FAKE_COST=cost, **dict(extra))
         env.pop("ANTHROPIC_API_KEY", None)
         if key:
             env["ANTHROPIC_API_KEY"] = key
-        return subprocess.run([sys.executable, "-I", SCRIPT, "trial", "--data", self.data, "--work", self.work, "--claude", self.claude,
-                               "--scorer", self.tmp + "/scorer", "--questions", "4", *args], capture_output=True, text=True, env=env)
+        return env
+
+    def command(self, *args):
+        return [sys.executable, "-I", SCRIPT, "trial", "--data", self.data, "--work", self.work, "--claude", self.claude,
+                               "--scorer", self.tmp + "/scorer", "--questions", "4", *args]
 
     def calls(self):
         if not os.path.exists(self.log):
@@ -100,6 +112,36 @@ class BenchCase(unittest.TestCase):
         n = len(self.calls())
         self.run_trial("--budget", "50", "--setups", "plain")
         self.assertEqual(len(self.calls()), n)
+
+    def test_ctrl_c_starts_no_more_calls_and_still_reports(self):
+        proc = subprocess.Popen(self.command("--budget", "50", "--setups", "plain,originals", "--parallel", "1"), text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env(extra={"FAKE_SLEEP": "2"}), start_new_session=True)
+        while not self.calls():
+            self.assertIsNone(proc.poll())
+            time.sleep(0.05)
+        os.killpg(proc.pid, signal.SIGINT)
+        out, err = proc.communicate(timeout=30)
+        self.assertLessEqual(len(self.calls()), 2)
+        self.assertIn("Stopped by you", json.loads(out)["notes"][0], err)
+
+    def test_a_failed_grading_does_not_buy_the_answer_again(self):
+        self.run_trial("--budget", "50", "--setups", "plain", FAKE_BAD_GRADE="1")
+        self.assertEqual(len(self.calls()), 4)
+        self.run_trial("--budget", "50", "--setups", "plain")
+        self.assertEqual(len(self.calls()), 4)
+        with open(self.work + "/report.json") as fh:
+            self.assertEqual(json.load(fh)["setups"]["plain"]["answered"], 4)
+
+    def test_progress_and_refused_tool_calls_are_shown(self):
+        proc = self.run_trial("--budget", "50", "--setups", "plain")
+        self.assertIn("4/4", proc.stderr)
+        with open(self.work + "/report.json") as fh:
+            self.assertEqual(json.load(fh)["setups"]["plain"]["refusedToolCalls"], 4)
+
+    def test_a_small_first_run_is_reused_by_the_full_one(self):
+        self.run_trial("--budget", "5", "--setups", "plain", "--questions", "2")
+        self.run_trial("--budget", "50", "--setups", "plain")
+        self.assertEqual(len(self.calls()), 4)
 
     def test_answers_stay_out_of_the_working_folders_and_sealed_questions_are_not_run(self):
         self.run_trial("--budget", "50", "--setups", "plain,wiki")
