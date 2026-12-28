@@ -59,11 +59,14 @@ class Ledger:
     """What has been spent, and what calls in flight could still spend. A call that could pass the limit never starts."""
 
     def __init__(self, path, budget):
-        self.path, self.budget, self.held, self.lock = path, budget, 0.0, threading.Lock()
+        self.path, self.budget, self.held, self.lock = path, budget, 0.0, threading.Condition()
         self.spent = sum(r["usd"] for r in read_jsonl(path))
 
     def hold(self, cap):
         with self.lock:
+            # Calls in flight reserve their full cap and usually cost less, so wait for them before giving up.
+            while self.held > 1e-9 and self.spent + cap <= self.budget and self.spent + self.held + cap > self.budget + 1e-9:
+                self.lock.wait()
             if self.spent + self.held + cap > self.budget + 1e-9:
                 raise OverBudget(f"${self.spent:.2f} spent, ${self.held:.2f} in flight, limit ${self.budget:.2f}")
             self.held += cap
@@ -73,6 +76,7 @@ class Ledger:
             self.held -= cap
             self.spent += usd
             append(self.path, {"what": what, "usd": usd})
+            self.lock.notify_all()
 
 
 def read_jsonl(path):
@@ -207,6 +211,9 @@ class Runner:
         if self.stop.is_set():
             raise OverBudget("stopped by you")
         self.ledger.hold(cap)
+        if self.stop.is_set():
+            self.ledger.settle(cap, 0.0, "stopped")
+            raise OverBudget("stopped by you")
         usd, out = cap, {}  # if the cost is unknown, count the most it could be
         try:
             proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=self.a.timeout, input=prompt)  # stdin: a Windows .cmd shim breaks long arguments

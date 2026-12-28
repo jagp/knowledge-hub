@@ -107,6 +107,10 @@ class BenchCase(unittest.TestCase):
             self.assertLessEqual(json.load(fh)["spentUsd"], 5)
         self.assertEqual(len(self.calls()), 5)
 
+    def test_a_call_waits_for_those_in_flight_instead_of_being_dropped(self):
+        self.run_trial("--budget", "4", "--setups", "plain", "--cap", "2", "--parallel", "4", FAKE_SLEEP="0.2")
+        self.assertEqual(len(self.calls()), 4)
+
     def test_restart_does_not_pay_twice(self):
         self.run_trial("--budget", "50", "--setups", "plain")
         n = len(self.calls())
