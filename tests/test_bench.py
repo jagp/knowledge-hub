@@ -148,6 +148,7 @@ class BenchCase(unittest.TestCase):
         self.run_trial("--budget", "50", "--setups", "plain,search")
         for c in self.calls():
             hub = "--plugin-dir" in c["argv"]
+            self.assertIn("Loops, awk, scripts", c["stdin"])  # every setup is told the same shell rules
             self.assertEqual(c["argv"][c["argv"].index("--tools") + 1], "Read,Bash")
             self.assertEqual(c["stdin"].startswith("/knowledge-hub:query-the-hub"), hub)
 

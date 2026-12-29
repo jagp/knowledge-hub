@@ -27,17 +27,19 @@ SCORER_URL = "https://codeload.github.com/xiaowu0162/LongMemEval-V2/tar.gz/refs/
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")  # one spelling for prompts and permissions
 SETUPS = ("plain", "originals", "wiki", "search")
 SEED = "knowledge-hub-lme-v2"
-PROTOCOL = 2  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
+PROTOCOL = 3  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
 
 RULES = ("If you do not know the answer, output exactly \\boxed{UNKNOWN}. Do not guess. If you believe the question's premise is "
          "wrong, say in \\boxed{} why it is flawed. Otherwise put only the final answer in \\boxed{}.")
 LAYOUT = ("raw/<session>/steps.md holds one past session: its goal, its outcome, and each step's URL, reasoning and action. "
           "raw/<session>/screens.md holds the text of the page at each step, under the same step numbers. "
           "raw/sessions.md lists every session's goal and outcome.")
+SHELL = ("Search and read the files with plain read-only commands and pipes: ls, find, grep, sed -n, head, tail, cut, sort, uniq, wc. "
+         "Loops, awk, scripts, paths outside this folder and patterns containing /$ are refused. If a command is refused, that is only "
+         "this rule: write it more simply and carry on.")
 # --bare offers neither the Skill tool nor Grep and Glob, so skills start as slash commands and every setup searches in the shell.
 ASK = ("{how}You are an experienced colleague in a web environment with a customized shopping site, its admin site, and a forum. "
-       "Your memory of it is this folder. " + LAYOUT + " Search and read the files with read-only shell "
-       "commands such as grep and sed.{more}\n\nQuestion:\n{question}\n{image}\n" + RULES +
+       "Your memory of it is this folder. " + LAYOUT + " " + SHELL + "{more}\n\nQuestion:\n{question}\n{image}\n" + RULES +
        " Nobody is there to answer questions, and nothing may be written. End your reply with the \\boxed{{}} line.")
 HOW = {
     "plain": "",
@@ -46,7 +48,7 @@ HOW = {
     "search": (" The hub's written layer is empty, so work from raw/. To find where to read, run "
                "`python -I \"{plugin}/scripts/search.py\" . \"words the page would use\"`, then open the files it names."),
 }
-WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " Read each steps.md in full, and "
+WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " " + SHELL + " Read each steps.md in full, and "
          "screens.md where a detail matters. Nobody is there to answer questions: use note-and-list for conflicts, mark inferences, "
          "and do not ask. Create a page with the Edit tool and an empty old_string. Skip the raw manifest: raw/ can't be changed "
          "here. Write what an experienced colleague would know: where things are on each page, exact labels and options, how "
