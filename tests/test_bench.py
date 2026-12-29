@@ -113,6 +113,29 @@ class BenchCase(unittest.TestCase):
         self.run_trial("--budget", "4", "--setups", "plain", "--cap", "2", "--parallel", "4", FAKE_SLEEP="0.2")
         self.assertEqual(len(self.calls()), 4)
 
+    def test_hub_setups_get_a_copy_of_the_plugin_not_the_checkout(self):
+        self.run_trial("--budget", "50", "--setups", "originals")
+        for c in self.calls():
+            given = c["argv"][c["argv"].index("--add-dir") + 1]
+            self.assertEqual(os.path.realpath(given), os.path.realpath(self.work + "/plugin"))
+            self.assertNotIn("Read", c["argv"][c["argv"].index("--allowedTools") + 1])  # an allowed Read reaches any path
+
+    def test_nohistory_gets_no_files_and_no_shell(self):
+        self.run_trial("--budget", "50", "--setups", "nohistory")
+        for c in self.calls():
+            self.assertEqual(os.listdir(c["cwd"]), [])
+            self.assertEqual(c["argv"][c["argv"].index("--tools") + 1], "Read")
+            self.assertNotIn("raw/", c["stdin"])
+
+    def test_tool_calls_that_ran_are_logged_and_refused_ones_are_not(self):
+        sys.path.insert(0, os.path.dirname(SCRIPT))
+        import lme
+        use = lambda i, path: {"type": "tool_use", "id": i, "name": "Read", "input": {"file_path": path}}
+        events = [{"type": "system", "message": "plain text"}, {"type": "assistant", "message": {"content": [use("a", "raw/x"), use("b", "../questions.jsonl")]}},
+                  {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b", "is_error": True}]}},
+                  {"type": "user", "message": {"content": "text"}}, {"type": "result"}]
+        self.assertEqual(lme.tool_calls(events), ["Read: raw/x"])
+
     def test_restart_does_not_pay_twice(self):
         self.run_trial("--budget", "50", "--setups", "plain")
         n = len(self.calls())
@@ -148,6 +171,7 @@ class BenchCase(unittest.TestCase):
         self.run_trial("--budget", "50", "--setups", "plain,search")
         for c in self.calls():
             hub = "--plugin-dir" in c["argv"]
+            self.assertIn("Loops, awk, scripts", c["stdin"])  # every setup is told the same shell rules
             self.assertEqual(c["argv"][c["argv"].index("--tools") + 1], "Read,Bash")
             self.assertEqual(c["stdin"].startswith("/knowledge-hub:query-the-hub"), hub)
 

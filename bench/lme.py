@@ -3,8 +3,9 @@
   python -I bench/lme.py trial --budget 200
 
 Downloads the benchmark's text (1.2 GB) and its official scorer, seals half the questions,
-then answers the same open questions four ways with the same model:
+then answers the same open questions several ways with the same model:
 
+  nohistory  Claude with no files at all: what it already knows, or guesses
   plain      Claude over the originals, no hub
   originals  the query-the-hub skill over the originals
   wiki       the same, plus a wiki Claude first writes from the originals
@@ -24,29 +25,36 @@ from concurrent.futures import ThreadPoolExecutor
 
 DATA_URL = "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/main/"
 SCORER_URL = "https://codeload.github.com/xiaowu0162/LongMemEval-V2/tar.gz/refs/heads/main"
-PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")  # one spelling for prompts and permissions
-SETUPS = ("plain", "originals", "wiki", "search")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETUPS = ("nohistory", "plain", "originals", "wiki", "search")
+HUBS = ("originals", "wiki", "search")
 SEED = "knowledge-hub-lme-v2"
-PROTOCOL = 2  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
+OWN = " The skill's own files and its scripts, run with python -I, are allowed."
+PROTOCOL = 4  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
 
 RULES = ("If you do not know the answer, output exactly \\boxed{UNKNOWN}. Do not guess. If you believe the question's premise is "
          "wrong, say in \\boxed{} why it is flawed. Otherwise put only the final answer in \\boxed{}.")
 LAYOUT = ("raw/<session>/steps.md holds one past session: its goal, its outcome, and each step's URL, reasoning and action. "
           "raw/<session>/screens.md holds the text of the page at each step, under the same step numbers. "
           "raw/sessions.md lists every session's goal and outcome.")
+SHELL = ("Search and read the files with plain read-only commands and pipes: ls, find, grep, sed -n, head, tail, cut, sort, uniq, wc. "
+         "Loops, awk, scripts, paths outside this folder and patterns containing /$ are refused. If a command is refused, that is only "
+         "this rule: write it more simply and carry on.")
 # --bare offers neither the Skill tool nor Grep and Glob, so skills start as slash commands and every setup searches in the shell.
 ASK = ("{how}You are an experienced colleague in a web environment with a customized shopping site, its admin site, and a forum. "
-       "Your memory of it is this folder. " + LAYOUT + " Search and read the files with read-only shell "
-       "commands such as grep and sed.{more}\n\nQuestion:\n{question}\n{image}\n" + RULES +
+       "Your memory of it is this folder. " + LAYOUT + " " + SHELL + "{more}\n\nQuestion:\n{question}\n{image}\n" + RULES +
        " Nobody is there to answer questions, and nothing may be written. End your reply with the \\boxed{{}} line.")
+BLANK = ("You are an experienced colleague in a web environment with a customized shopping site, its admin site, and a forum. You have "
+         "no notes about it here, so answer from what you already know.\n\nQuestion:\n{question}\n{image}\n")
 HOW = {
+    "nohistory": "",
     "plain": "",
-    "originals": " The hub's written layer is empty, so work from raw/.",
-    "wiki": " Use the hub's wiki first, then raw/ to confirm or fill gaps.",
-    "search": (" The hub's written layer is empty, so work from raw/. To find where to read, run "
+    "originals": OWN + " The hub's written layer is empty, so work from raw/.",
+    "wiki": OWN + " Use the hub's wiki first, then raw/ to confirm or fill gaps.",
+    "search": (OWN + " The hub's written layer is empty, so work from raw/. To find where to read, run "
                "`python -I \"{plugin}/scripts/search.py\" . \"words the page would use\"`, then open the files it names."),
 }
-WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " Read each steps.md in full, and "
+WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " " + SHELL + OWN + " Read each steps.md in full, and "
          "screens.md where a detail matters. Nobody is there to answer questions: use note-and-list for conflicts, mark inferences, "
          "and do not ask. Create a page with the Edit tool and an empty old_string. Skip the raw manifest: raw/ can't be changed "
          "here. Write what an experienced colleague would know: where things are on each page, exact labels and options, how "
@@ -168,11 +176,11 @@ def render(work, trajectories, wanted):
                 n = s["state_index"]
                 steps += [f"## Step {n}", f"URL: {s.get('url')}", f"Reasoning: {s.get('thought') or '-'}", f"Action: {s.get('action') or '-'}", ""]
                 screens += [f"## Step {n}", f"URL: {s.get('url')}", s.get("accessibility_tree") or "(no page text)", ""]
-            for setup in SETUPS:
+            for setup in SETUPS[1:]:
                 write(os.path.join(base, setup, "raw", t["id"], "steps.md"), "\n".join(steps))
                 write(os.path.join(base, setup, "raw", t["id"], "screens.md"), "\n".join(screens))
             listing.append(f"- {t['id']} | {t['environment']} | {t['outcome']} | {' '.join(t['goal'].split())}")
-    for setup in SETUPS:
+    for setup in SETUPS[1:]:
         write(os.path.join(base, setup, "raw", "sessions.md"), "# Sessions\n\n" + "\n".join(sorted(listing)) + "\n")
         if setup != "plain":
             write(os.path.join(base, setup, "wiki", "index.md"), "# Index\n\nraw/sessions.md lists every session.\n\n## Pages\n")
@@ -184,22 +192,32 @@ def render(work, trajectories, wanted):
     return base
 
 
+def copy_plugin(work):
+    """The hub setups read the plugin from a copy: the checkout may hold the work folder, and with it the answers."""
+    dest = os.path.join(work, "plugin")
+    shutil.rmtree(dest, ignore_errors=True)
+    for part in (".claude-plugin", "skills", "references", "scripts"):
+        shutil.copytree(os.path.join(ROOT, part), os.path.join(dest, part), ignore=shutil.ignore_patterns("__pycache__", "dev"))
+    return dest.replace("\\", "/")
+
+
 # ---------- calls ----------
 
 class Runner:
     def __init__(self, a, ledger):
         self.a, self.ledger, self.stop = a, ledger, threading.Event()
+        self.plugin = copy_plugin(a.work)
 
     def call(self, prompt, cwd, cap, what, tools=("Read", "Bash"), hub=False, system=None, writes=False):
-        """One Claude Code run. Returns (reply, cost, seconds, refused tool calls). It can read only its own folder and, for a hub, the plugin."""
-        cmd = [self.a.claude, "--bare", "-p", "--output-format", "json", "--model", self.a.model, "--effort", self.a.effort,
+        """One Claude Code run. Returns (reply, cost, seconds, refused tool calls, tool calls that ran). It can read only its own folder and, for a hub, the plugin."""
+        cmd = [self.a.claude, "--bare", "-p", "--output-format", "stream-json", "--verbose", "--model", self.a.model, "--effort", self.a.effort,
                "--max-budget-usd", str(cap), "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                "--permission-mode", "dontAsk"]
         tools = list(tools)
-        allowed = [t for t in tools if t != "Bash"]  # the shell keeps its own rule: read-only commands run, the rest is refused
+        allowed = []  # by default, reading and read-only commands work inside the working folder and nowhere else
         if hub:
-            cmd += ["--plugin-dir", PLUGIN, "--add-dir", PLUGIN]
-            allowed += [f"Bash({py} -I {q}{PLUGIN}/scripts/*)" for py in ("python", "python3") for q in ('"', "")]
+            cmd += ["--plugin-dir", self.plugin, "--add-dir", self.plugin]
+            allowed += [f"Bash({py} -I {q}{self.plugin}/scripts/*)" for py in ("python", "python3") for q in ('"', "")]
         if writes:
             tools += ["Write", "Edit"]
             allowed += ["Write(./wiki/**)", "Edit(./wiki/**)"]
@@ -221,9 +239,10 @@ class Runner:
         try:
             proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=self.a.timeout, input=prompt)  # stdin: a Windows .cmd shim breaks long arguments
             try:
-                out = json.loads(proc.stdout)
+                events = [json.loads(s) for s in proc.stdout.splitlines() if s.strip()]
+                out = events[-1]
                 usd = float(out.get("total_cost_usd", cap))
-            except ValueError:
+            except (ValueError, IndexError):
                 raise RuntimeError(f"{what}: no JSON from claude: {(proc.stderr or proc.stdout)[-400:]}")
         finally:
             self.ledger.settle(cap, usd, what)
@@ -231,7 +250,8 @@ class Runner:
             detail = str(out.get("result") or out.get("subtype"))
             if out.get("subtype") != "error_max_budget_usd":
                 raise RuntimeError(f"{what}: {detail[-400:]}")
-        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000, [refusal(d) for d in out.get("permission_denials") or []]
+        refused = [refusal(d) for d in out.get("permission_denials") or []]
+        return out.get("result") or "", usd, out.get("duration_ms", 0) / 1000, refused, tool_calls(events)
 
     def judge(self, **k):
         """Stands in for the scorer's model call: the same messages, graded by Claude."""
@@ -240,9 +260,21 @@ class Runner:
         return self.call(user, self.a.work, self.a.judge_cap, "grade", tools=(), system=system)[0]
 
 
-def refusal(d):
+def refusal(d, most=160):
     given = d.get("tool_input") or {}
-    return f"{d.get('tool_name')}: {given.get('command') or given.get('file_path') or ''}"[:160]
+    return f"{d.get('tool_name')}: {given.get('command') or given.get('file_path') or ''}"[:most]
+
+
+def tool_calls(events):
+    """Every tool call that was carried out, for the record: this is how a peek at the answers would show."""
+    messages = [e["message"] for e in events if isinstance(e.get("message"), dict)]
+    blocks = [b for m in messages if isinstance(m.get("content"), list) for b in m["content"] if isinstance(b, dict)]
+    failed = {b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result" and b.get("is_error")}
+    return [refusal({"tool_name": b.get("name"), "tool_input": b.get("input")}, 1000) for b in blocks
+            if b.get("type") == "tool_use" and b.get("id") not in failed]
+
+
+PEEK = re.compile(r"questions\.jsonl|split\.json|answers\.jsonl|replies\.jsonl|haystacks")
 
 
 def current(path):
@@ -262,11 +294,12 @@ def build_wiki(run, base, a):
         if cap < 0.5:
             return False
         batch, ids = ids[:a.batch], ids[a.batch:]
-        _, usd, _, _ = run.call(WEAVE.format(ids=", ".join(batch)), folder, cap, "weave", hub=True, writes=True)
+        _, usd, _, refused, _ = run.call(WEAVE.format(ids=", ".join(batch)), folder, cap, "weave", hub=True, writes=True)
         spent = weaves()
         pages = [f for _, _, fs in os.walk(os.path.join(folder, "wiki")) for f in fs if f not in ("index.md", "changelog.md")]
         if not pages:
-            raise RuntimeError("the first sessions were read but no page was written, so nothing more was spent on it")
+            raise RuntimeError("the first sessions were read but no page was written, so nothing more was spent on it. "
+                               f"Refused: {refused[:5]}")
         append(state, {"v": PROTOCOL, "ids": batch, "usd": usd})
         print(f"wiki: {len(ids)} sessions left, ${spent:.2f}", file=sys.stderr)
     return True
@@ -287,6 +320,7 @@ def report(a, ledger, chosen, notes):
                                     "usdPerQuestion": round(sum(r["usd"] for r in got) / len(got), 4),
                                     "secondsPerQuestion": round(sum(r["seconds"] for r in got) / len(got), 1),
                                     "refusedToolCalls": sum(len(r["refused"]) for r in got),
+                                    "peeks": sum(bool(PEEK.search(x)) for r in got for x in r["tools"]),
                                     "refusedExamples": list(dict.fromkeys(x for r in got for x in r["refused"]))[:5]}
     for setup in out["setups"]:
         if setup != "plain" and "plain" in out["setups"]:
@@ -347,13 +381,16 @@ def trial(a):
                 os.makedirs(os.path.dirname(local), exist_ok=True)
                 shutil.copy(kept, local)
             image = f"The question comes with an image: question-images/{os.path.basename(local)}\n"
-        prompt = ASK.replace("{how}", "" if setup == "plain" else "/knowledge-hub:query-the-hub --hub . ") \
-            .replace("{more}", HOW[setup].replace("{plugin}", PLUGIN)).replace("{question}", q["question"]).replace("{image}", image) \
+        os.makedirs(os.path.join(base, setup), exist_ok=True)
+        ask = BLANK + RULES + " End your reply with the \\boxed{{}} line." if setup == "nohistory" else ASK
+        prompt = ask.replace("{how}", "" if setup == "plain" else "/knowledge-hub:query-the-hub --hub . ") \
+            .replace("{more}", HOW[setup].replace("{plugin}", run.plugin)).replace("{question}", q["question"]).replace("{image}", image) \
             .replace("{{}}", "{}")
         got = paid.get((setup, q["id"]))
         if not got:
-            reply, usd, seconds, refused = run.call(prompt, os.path.join(base, setup), a.cap, f"answer:{setup}", hub=setup != "plain")
-            got = {"v": PROTOCOL, "setup": setup, "id": q["id"], "reply": reply, "usd": usd, "seconds": seconds, "refused": refused}
+            reply, usd, seconds, refused, used = run.call(prompt, os.path.join(base, setup), a.cap, f"answer:{setup}", hub=setup in HUBS,
+                                                          tools=("Read",) if setup == "nohistory" else ("Read", "Bash"))
+            got = {"v": PROTOCOL, "setup": setup, "id": q["id"], "reply": reply, "usd": usd, "seconds": seconds, "refused": refused, "tools": used}
             with lock:
                 append(replies, got)
         reply = got["reply"]
@@ -366,7 +403,7 @@ def trial(a):
             correct = bool(scorer.eval_from_spec(q["eval_function"], reply if name.startswith("llm") else final, q["answer"], **extra))
         with lock:
             append(answers, {"v": PROTOCOL, "setup": setup, "id": q["id"], "type": q["question_type"], "correct": correct, "usd": got["usd"],
-                             "seconds": got["seconds"], "refused": got["refused"], "answer": final, "reply": reply})
+                             "seconds": got["seconds"], "refused": got["refused"], "tools": got["tools"], "answer": final, "reply": reply})
             done.add((setup, q["id"]))
             print(f"answers: {sum(s in ready for s, _ in done)}/{len(chosen) * len(ready)}, {setup}, ${ledger.spent:.2f} spent in all",
                   file=sys.stderr, flush=True)
@@ -412,7 +449,7 @@ def main():
     t.add_argument("--budget", type=float, required=True, help="most to spend in all, in US dollars at list price, restarts included")
     t.add_argument("--work", default="lme-work", help="folder for the data, hubs and results")
     t.add_argument("--questions", type=int, default=50)
-    t.add_argument("--setups", default=",".join(SETUPS))
+    t.add_argument("--setups", default="nohistory,plain,originals,search")
     t.add_argument("--model", default="claude-opus-5-6")
     t.add_argument("--effort", default="medium")
     t.add_argument("--cap", type=float, default=2.0, help="most to spend on one answer")
