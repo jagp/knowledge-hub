@@ -27,6 +27,7 @@ SCORER_URL = "https://codeload.github.com/xiaowu0162/LongMemEval-V2/tar.gz/refs/
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")  # one spelling for prompts and permissions
 SETUPS = ("plain", "originals", "wiki", "search")
 SEED = "knowledge-hub-lme-v2"
+OWN = " The skill's own files and its scripts, run with python -I, are allowed."
 PROTOCOL = 3  # raise when what a setup can see or do changes: older answers are then ignored, though their cost still counts
 
 RULES = ("If you do not know the answer, output exactly \\boxed{UNKNOWN}. Do not guess. If you believe the question's premise is "
@@ -43,12 +44,12 @@ ASK = ("{how}You are an experienced colleague in a web environment with a custom
        " Nobody is there to answer questions, and nothing may be written. End your reply with the \\boxed{{}} line.")
 HOW = {
     "plain": "",
-    "originals": " The hub's written layer is empty, so work from raw/.",
-    "wiki": " Use the hub's wiki first, then raw/ to confirm or fill gaps.",
-    "search": (" The hub's written layer is empty, so work from raw/. To find where to read, run "
+    "originals": OWN + " The hub's written layer is empty, so work from raw/.",
+    "wiki": OWN + " Use the hub's wiki first, then raw/ to confirm or fill gaps.",
+    "search": (OWN + " The hub's written layer is empty, so work from raw/. To find where to read, run "
                "`python -I \"{plugin}/scripts/search.py\" . \"words the page would use\"`, then open the files it names."),
 }
-WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " " + SHELL + " Read each steps.md in full, and "
+WEAVE = ("/knowledge-hub:weave-into-hub --hub . Weave these sessions: {ids}. " + LAYOUT + " " + SHELL + OWN + " Read each steps.md in full, and "
          "screens.md where a detail matters. Nobody is there to answer questions: use note-and-list for conflicts, mark inferences, "
          "and do not ask. Create a page with the Edit tool and an empty old_string. Skip the raw manifest: raw/ can't be changed "
          "here. Write what an experienced colleague would know: where things are on each page, exact labels and options, how "
