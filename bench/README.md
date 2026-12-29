@@ -1,0 +1,33 @@
+# Benchmark: LongMemEval-V2
+
+`lme.py` answers questions about long histories four ways with the same Claude model:
+plain Claude, the hub over the originals, the hub with a wiki, and the originals with
+search. It is a development tool; no skill uses it.
+
+Start small. This spends at most $8, and the full run reuses what it answers:
+
+```bash
+python -I bench/lme.py trial --budget 8 --questions 2 --setups plain,originals,search
+```
+
+Then the full trial. The limit is for everything spent so far, the small run included:
+
+```bash
+python -I bench/lme.py trial --budget 200
+```
+
+Ctrl+C stops it: nothing queued starts, and the same command carries on later.
+
+It needs Claude Code, Python 3.10 or later, about 3 GB of disk, and a Claude Console key in
+`ANTHROPIC_API_KEY`. The limit covers everything, including grading, building the wiki,
+and restarts. Results go to `lme-work/report.json`.
+
+- **What it reads:** 50 open questions about the web sites, on the small size. Page text
+  only, no page screenshots.
+- **What the scores mean:** they compare the four setups. They can't be set against
+  published scores, which use Qwen3.5-9B to answer and gpt-5.2 to grade.
+- **Sealed questions:** half of each question type is sealed and never run.
+  `lme-work/split.json` lists the ids. Both halves share histories, because in this
+  benchmark every question in a domain does.
+
+The benchmark's data and code are Apache-2.0 and are downloaded, not copied here.

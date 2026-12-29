@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **New:** `scripts/quotes.py` checks every quote in the written layer against its
+  original: altered words, wrong speaker, wrong file, wrong date. It is read-only and
+  prints JSON. Sealed test on unfamiliar sources: 69% of altered quotes caught (words 94%,
+  files 74%, dates 70%, speakers 38%) and 23.5% of true quotes wrongly flagged, so the
+  skills treat its findings as leads to check, not corrections to apply.
+- **New:** `scripts/search.py`, a ranked search over the originals. No skill uses it yet:
+  the benchmark decides whether it earns a place.
+- **New:** `bench/lme.py` measures the hub on LongMemEval-V2 against plain Claude, with a
+  hard spending limit. No result yet.
+- **Rule mapping:** the weave's close-out rule "a sample of quotes (at least 10, or all of
+  them if fewer) is found verbatim, ignoring whitespace differences, in raw/ or its
+  extraction" is kept in `weave-into-hub`. `quotes.py` now checks every quote first, and the
+  sample is drawn from those it passed. `query-the-hub`'s "sampled quotes are verbatim"
+  now names the script.
+
 ## 0.1.1 — 2026-12-04
 
 Housekeeping only; no skill behavior changed.

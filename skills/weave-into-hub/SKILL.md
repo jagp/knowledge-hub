@@ -143,8 +143,12 @@ paths, leave out filler, and add a parenthetical gloss where jargon gets dense.
   Don't catalog what you skipped.
 - **Checks** (run them; don't assume):
   - `hub.py lint <root>`: no new dead links;
-  - a sample of quotes (at least 10, or all of them if fewer) is found verbatim,
-    ignoring whitespace differences, in raw/ or its extraction;
+  - `quotes.py <root>` checks every quote against raw/ or its extraction, ignoring
+    whitespace and typography. Each mismatch it names is a lead, not a verdict: open the
+    original at the line it gives, and change the page only if the original shows the page
+    is wrong. Check by hand every quote it lists as unverified, and a sample of those it
+    passed (at least 10, or all of them if fewer). Always check speakers and dates by hand:
+    it misses many wrong ones and flags some right ones;
   - `hub.py verify <root> --manifest <scratchpad>/raw-before.json` passes;
   - every check in the profile's `## Checks` section.
 - **Session log:** contract §6.
